@@ -1,0 +1,271 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpeakUp — Test Result</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1F3A5F',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EBF1FF',
+        'on-primary-container': '#143155',
+        'accent-teal': '#2A9D8F',
+        'on-accent-teal': '#00201C',
+        'teal-text': '#006A60',
+        'teal-container': '#E6F6F4',
+        'on-teal-container': '#003731',
+        'highlight-orange': '#F4A261',
+        'on-highlight-orange': '#2F1400',
+        'orange-container': '#FFEDE3',
+        'on-orange-container': '#6F3800',
+        'success': '#2E9E6B',
+        'on-success': '#252525',
+        'success-container': '#E6F7EE',
+        'on-success-container': '#003821',
+        'error': '#D64545',
+        'on-error': '#0A0A0A',
+        'error-container': '#FFEDEB',
+        'on-error-container': '#68000C',
+        'light-background': '#F7F9FB',
+        'light-on-background': '#191C1E',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#191C1E',
+        'light-surface-variant': '#EFF1F3',
+        'light-on-surface-variant': '#5C5F61',
+        'light-outline': '#C4C7C9',
+        'light-outline-variant': '#E0E3E5',
+        'dark-background': '#11161D',
+        'dark-on-background': '#E8EDF2',
+        'dark-surface': '#1A222D',
+        'dark-on-surface': '#E8EDF2',
+        'dark-surface-variant': '#242F3D',
+        'dark-on-surface-variant': '#A8ABB4',
+        'dark-outline': '#43474E',
+        'dark-outline-variant': '#2D3744',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Poppins"', 'sans-serif'],
+        'headline': ['"Poppins"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Poppins:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-light-background flex flex-col pb-28" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Header -->
+    <header class="px-page-margin pt-gutter-xl pb-gutter-lg flex items-center justify-between gap-gutter-md">
+      <h1 class="font-headline text-headline-lg text-primary" data-design-text-token="headline-lg">Test results</h1>
+      <!-- COMPONENT: badge-status -->
+      <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center px-gutter-md py-gutter-xs rounded-full bg-teal-container text-on-teal-container font-label text-label-md">
+        <span data-design-text-token="label-md">Advanced</span>
+      </span>
+    </header>
+
+    <!-- Main Content -->
+    <main class="px-page-margin flex flex-col gap-section">
+
+      <!-- Big Circular Score 38 / 50 Card -->
+      <section aria-label="Overall score">
+        <!-- COMPONENT: card-elevated -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full bg-light-surface text-light-on-surface rounded-lg p-gutter-xl shadow-[0_4px_16px_rgba(31,58,95,0.06)] flex flex-col items-center text-center gap-gutter-md">
+          <!-- 76% Circular Score Ring -->
+          <div class="relative w-36 h-36 flex items-center justify-center" role="progressbar" aria-valuenow="76" aria-valuemin="0" aria-valuemax="100" aria-label="Score 38 out of 50">
+            <svg class="w-36 h-36 -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
+              <circle cx="60" cy="60" r="52" fill="none" stroke="#EFF1F3" stroke-width="9"></circle>
+              <circle cx="60" cy="60" r="52" fill="none" stroke="#2A9D8F" stroke-width="9" stroke-linecap="round" stroke-dasharray="326.73" stroke-dashoffset="78.41"></circle>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span class="font-headline text-headline-lg text-primary tabular-nums" data-design-text-token="headline-lg">38 / 50</span>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-headline text-headline-md text-primary" data-design-text-token="headline-md">Well done!</h2>
+            <p class="font-body text-body-lg text-light-on-surface-variant text-pretty" data-design-text-token="body-lg">
+              You placed at the Advanced level. Your learning plan is ready.
+            </p>
+          </div>
+        </article>
+      </section>
+
+      <!-- Section-Wise Marks List -->
+      <section aria-labelledby="breakdown-heading" class="flex flex-col gap-gutter-md">
+        <h2 id="breakdown-heading" class="font-headline text-headline-md text-primary" data-design-text-token="headline-md">Section breakdown</h2>
+
+        <!-- COMPONENT: card-elevated -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full bg-light-surface text-light-on-surface rounded-lg p-gutter-xl shadow-[0_4px_16px_rgba(31,58,95,0.06)] flex flex-col gap-gutter-md">
+          <ul class="flex flex-col gap-gutter-md">
+            <li class="flex items-center justify-between gap-gutter-md">
+              <span class="font-body text-body-lg text-primary" data-design-text-token="body-lg">Pronunciation</span>
+              <span class="font-headline text-label-lg text-teal-text tabular-nums" data-design-text-token="label-lg">12/15</span>
+            </li>
+            <li class="h-px bg-light-outline-variant" aria-hidden="true"></li>
+
+            <li class="flex items-center justify-between gap-gutter-md">
+              <span class="font-body text-body-lg text-primary" data-design-text-token="body-lg">Speaking</span>
+              <span class="font-headline text-label-lg text-teal-text tabular-nums" data-design-text-token="label-lg">8/10</span>
+            </li>
+            <li class="h-px bg-light-outline-variant" aria-hidden="true"></li>
+
+            <li class="flex items-center justify-between gap-gutter-md">
+              <span class="font-body text-body-lg text-primary" data-design-text-token="body-lg">Grammar</span>
+              <span class="font-headline text-label-lg text-teal-text tabular-nums" data-design-text-token="label-lg">7/10</span>
+            </li>
+            <li class="h-px bg-light-outline-variant" aria-hidden="true"></li>
+
+            <li class="flex items-center justify-between gap-gutter-md">
+              <span class="font-body text-body-lg text-primary" data-design-text-token="body-lg">Vocabulary</span>
+              <span class="font-headline text-label-lg text-teal-text tabular-nums" data-design-text-token="label-lg">4/5</span>
+            </li>
+            <li class="h-px bg-light-outline-variant" aria-hidden="true"></li>
+
+            <li class="flex items-center justify-between gap-gutter-md">
+              <span class="font-body text-body-lg text-primary" data-design-text-token="body-lg">Listening</span>
+              <span class="font-headline text-label-lg text-teal-text tabular-nums" data-design-text-token="label-lg">7/10</span>
+            </li>
+          </ul>
+        </article>
+      </section>
+
+      <!-- Review Answers with Explanations -->
+      <section aria-labelledby="review-heading" class="flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <h2 id="review-heading" class="font-headline text-headline-md text-primary" data-design-text-token="headline-md">Answer key</h2>
+          <button type="button" id="toggle-review-btn" aria-expanded="true" class="font-headline text-label-md text-teal-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span data-design-text-token="label-md">Review answers</span>
+          </button>
+        </div>
+
+        <article id="review-panel" class="w-full bg-light-surface text-light-on-surface rounded-lg p-gutter-xl shadow-[0_4px_16px_rgba(31,58,95,0.06)] flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <span class="font-label text-label-md text-light-on-surface-variant tabular-nums" data-design-text-token="label-md">Question 12</span>
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm">
+              <span class="material-symbols-outlined text-body-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+              <span data-design-text-token="label-sm">Correct: B. goes</span>
+            </span>
+          </div>
+          <p class="font-body text-body-md text-light-on-surface-variant text-pretty" data-design-text-token="body-md">
+            With &#34;She&#34; (third-person singular) in the simple present tense, add &#34;-es&#34; to &#34;go&#34; -&gt; &#34;She goes to school every day.&#34;
+          </p>
+        </article>
+      </section>
+
+      <!-- Start My Learning Plan Button -->
+      <div class="pb-gutter-sm">
+        <!-- COMPONENT: button-teal -->
+        <button data-component-id="button-teal" data-component-type="button" data-component-variant="accent" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-lg rounded-md bg-accent-teal text-on-accent-teal font-headline text-label-lg shadow-sm hover:opacity-95 active:scale-95 transition-transform duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+          <span data-design-text-token="label-lg">Start my learning plan</span>
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">arrow_forward</span>
+        </button>
+      </div>
+
+    </main>
+
+    <!-- Persistent 5-Tab Bottom Navigation Bar (Test Active) -->
+    <nav aria-label="Main navigation" class="fixed bottom-0 inset-x-0 z-30 max-w-md mx-auto bg-light-surface border-t border-light-outline-variant shadow-[0_-4px_16px_rgba(31,58,95,0.05)]">
+      <!-- COMPONENT: tabs-with-icon -->
+      <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon">
+        <div role="tablist" aria-label="Primary destinations" class="grid grid-cols-5 px-gutter-xs py-gutter-sm">
+          <button role="tab" id="nav-home" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">home</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+          </button>
+
+          <button role="tab" id="nav-speaking" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">mic</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Speaking</span>
+          </button>
+
+          <button role="tab" id="nav-test" aria-selected="true" tabindex="0" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-teal-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="material-symbols-outlined text-headline-md text-accent-teal" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">quiz</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Test</span>
+          </button>
+
+          <button role="tab" id="nav-progress" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">bar_chart</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Progress</span>
+          </button>
+
+          <button role="tab" id="nav-profile" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">person</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Profile</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+  </div>
+
+
+</body></html>

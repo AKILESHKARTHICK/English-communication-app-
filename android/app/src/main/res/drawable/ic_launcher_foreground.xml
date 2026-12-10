@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Teal outer speech ring -->
+    <path
+        android:fillColor="#2A9D8F"
+        android:pathData="M54,22 A32,32 0 1,0 54,86 A32,32 0 1,0 54,22 Z M54,28 A26,26 0 1,1 54,80 A26,26 0 1,1 54,28 Z" />
+    <!-- Microphone capsule -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,34 C49.58,34 46,37.58 46,42 L46,54 C46,58.42 49.58,62 54,62 C58.42,62 62,58.42 62,54 L62,42 C62,37.58 58.42,34 54,34 Z" />
+    <!-- Microphone stand arc -->
+    <path
+        android:fillColor="#F4A261"
+        android:pathData="M41,54 C41,61.18 46.82,67 54,67 C61.18,67 67,61.18 67,54 L64,54 C64,59.52 59.52,64 54,64 C48.48,64 44,59.52 44,54 Z" />
+    <!-- Stand stem & base -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M52.5,67 L55.5,67 L55.5,74 L61,74 L61,77 L47,77 L47,74 L52.5,74 Z" />
+</vector>

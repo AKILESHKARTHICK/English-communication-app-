@@ -1,0 +1,432 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/notifications/notification_models.dart';
+import '../../../core/notifications/notification_permission_dialog.dart';
+import '../../../core/utils/server_clock.dart';
+import '../../auth/presentation/auth_controller.dart';
+import '../../test/data/mcq_repository_impl.dart';
+import '../../test/domain/mcq_question.dart';
+import '../data/home_repository_impl.dart';
+import '../domain/home_dashboard_models.dart';
+import '../domain/home_repository.dart';
+import '../domain/streak_service.dart';
+
+/// Injectable clock provider (Asia/Kolkata IST) so unit tests can simulate
+/// exact day rollovers deterministically.
+final currentDateProvider = Provider<DateTime Function()>((ref) {
+  return () => ServerClock.toAsiaKolkata(DateTime.now().toUtc());
+});
+
+/// Authoritative server Asia/Kolkata clock provider fetched from backend HTTP
+/// headers / RPC so device-clock tampering cannot forge plans or streaks.
+final serverIstNowProvider = Provider<Future<DateTime> Function()>((ref) {
+  return () => ServerClock.fetchNowIst();
+});
+
+final streakServiceProvider = Provider<StreakService>((ref) {
+  return const StreakService();
+});
+
+final homeRepositoryProvider = Provider<HomeRepository>((ref) {
+  return HomeRepositoryImpl();
+});
+
+/// Coordinates Home dashboard state: personalized daily plan, sequential
+/// lesson unlocking, daily tough challenge, leaderboard preview, and streak.
+class HomeController extends StateNotifier<AsyncValue<HomeDashboardData>> {
+  HomeController({
+    required this.ref,
+    required this.uid,
+    required this.initialStreak,
+    this.userLevel = 'Unplaced',
+    this.dailyMinutes = 30,
+  }) : super(const AsyncValue.loading()) {
+    load();
+  }
+
+  final Ref ref;
+  final String uid;
+  final int initialStreak;
+  final String userLevel;
+  final int dailyMinutes;
+
+  HomeRepository get _homeRepo => ref.read(homeRepositoryProvider);
+  Future<DateTime> Function() get _serverIstNow =>
+      ref.read(serverIstNowProvider);
+  DateTime get _fallbackNow => ref.read(currentDateProvider)();
+
+  Future<DateTime> _resolveTodayIst() async {
+    try {
+      return await _serverIstNow();
+    } catch (_) {
+      return _fallbackNow;
+    }
+  }
+
+  Future<void> load() async {
+    state = const AsyncValue.loading();
+    try {
+      final todayIst = await _resolveTodayIst();
+      final latestTest =
+          await ref.read(mcqRepositoryProvider).fetchLatestTestResult(uid);
+      final lessons = await _homeRepo.fetchLessons(
+        uid,
+        userLevel: userLevel,
+        sectionScores: latestTest?.sectionScores,
+      );
+      final challenge =
+          await _homeRepo.fetchDailyChallenge(todayIst, uid: uid);
+
+      final plan = await _homeRepo.fetchOrCreateDailyPlan(
+        uid: uid,
+        date: todayIst,
+        latestTest: latestTest,
+        lessons: lessons,
+        challenge: challenge,
+        userLevel: userLevel,
+        dailyMinutes: dailyMinutes,
+      );
+
+      final (leaderboard, userRank) =
+          await _homeRepo.fetchLeaderboardPreview(uid);
+
+      final streakCheck = await _homeRepo.applyStreakTransaction(
+        uid: uid,
+        todayIst: todayIst,
+        isPlanFullyComplete: plan.isFullyCompleted,
+        fallbackStreak: initialStreak,
+      );
+
+      if (!mounted) return;
+      final dashboardData = HomeDashboardData(
+        plan: plan,
+        lessons: LessonPathBuilder.buildPath(
+          lessons: lessons,
+          userLevel: userLevel,
+          sectionScores: latestTest?.sectionScores,
+        ),
+        challenge: challenge,
+        leaderboard: leaderboard,
+        userRank: userRank,
+        streak: streakCheck.streak,
+        lastStreakDate: streakCheck.lastCompletedDate,
+      );
+      state = AsyncValue.data(dashboardData);
+      await _syncNotifications(dashboardData);
+      if (uid.isNotEmpty) {
+        await ref.read(notificationServiceProvider).syncUserToken(uid);
+      }
+    } catch (e, st) {
+      if (!mounted) return;
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  /// Completes a lesson quiz using the 60% pass threshold, preventing
+  /// duplicate completion writes and immediately updating Home UI state.
+  Future<LessonQuizCompletionResult> completeLessonFromQuiz({
+    required McqSection section,
+    required int scorePercentage,
+    DailyPlanTask? task,
+    LessonUnit? unit,
+  }) async {
+    final current = state.valueOrNull;
+    if (current == null) {
+      return LessonQuizCompletionResult(
+        passed: scorePercentage >= LessonUnit.quizPassPercentage,
+        alreadyCompleted: false,
+        scorePercentage: scorePercentage,
+      );
+    }
+
+    if (scorePercentage < LessonUnit.quizPassPercentage) {
+      return LessonQuizCompletionResult(
+        passed: false,
+        alreadyCompleted: false,
+        scorePercentage: scorePercentage,
+      );
+    }
+
+    final idx = current.lessons.indexWhere(
+      (u) =>
+          (unit != null && u.id == unit.id) ||
+          (task != null && u.id == task.lessonUnitId) ||
+          (u.isUnlocked && !u.isCompleted && u.section == section),
+    );
+    final resolvedIdx = idx >= 0
+        ? idx
+        : current.lessons.indexWhere((u) => u.section == section);
+
+    List<LessonUnit> nextLessons = current.lessons;
+    LessonQuizCompletionResult quizResult = LessonQuizCompletionResult(
+      passed: true,
+      alreadyCompleted: false,
+      scorePercentage: scorePercentage,
+    );
+
+    if (resolvedIdx >= 0) {
+      final target = current.lessons[resolvedIdx];
+      final nextUnitId = resolvedIdx + 1 < current.lessons.length
+          ? current.lessons[resolvedIdx + 1].id
+          : null;
+
+      quizResult = await _homeRepo.completeLessonQuiz(
+        uid: uid,
+        unit: target,
+        scorePercentage: scorePercentage,
+        nextLessonId: nextUnitId,
+      );
+
+      final updatedList = List<LessonUnit>.from(current.lessons);
+      updatedList[resolvedIdx] = target.copyWith(
+        status: LessonStatus.completed,
+        progress: 100,
+        score: scorePercentage,
+        completedAt: target.completedAt ?? DateTime.now().toUtc(),
+      );
+      if (nextUnitId != null && resolvedIdx + 1 < updatedList.length) {
+        final nextUnit = updatedList[resolvedIdx + 1];
+        if (!nextUnit.isCompleted) {
+          updatedList[resolvedIdx + 1] = nextUnit.copyWith(
+            isUnlocked: true,
+            status: LessonStatus.unlocked,
+          );
+        }
+      }
+      nextLessons = LessonUnit.resolveUnlockStates(updatedList);
+    }
+
+    final targetUnitId = resolvedIdx >= 0
+        ? current.lessons[resolvedIdx].id
+        : (task?.lessonUnitId ?? unit?.id ?? '');
+    final updatedTasks = current.plan.tasks.map((t) {
+      final matches = (task != null && t.id == task.id) ||
+          (targetUnitId.isNotEmpty && t.lessonUnitId == targetUnitId) ||
+          (!t.isChallenge && t.section == section);
+      return matches ? t.copyWith(isCompleted: true) : t;
+    }).toList();
+    final updatedPlan = current.plan.copyWith(tasks: updatedTasks);
+
+    final todayIst = await _resolveTodayIst();
+    await _homeRepo.saveDailyPlan(updatedPlan);
+    final streakEval = await _homeRepo.applyStreakTransaction(
+      uid: uid,
+      todayIst: todayIst,
+      isPlanFullyComplete: updatedPlan.isFullyCompleted,
+      fallbackStreak: current.streak,
+    );
+
+    if (!mounted) return quizResult;
+    final nextData = current.copyWith(
+      plan: updatedPlan,
+      lessons: nextLessons,
+      streak: streakEval.streak,
+      lastStreakDate: streakEval.lastCompletedDate,
+    );
+    state = AsyncValue.data(nextData);
+    await _syncNotifications(nextData);
+    return quizResult;
+  }
+
+  /// Marks a daily plan task completed (practice activity), updates its matching
+  /// lesson unit progress, and updates streak transactionally when all tasks finish.
+  Future<StreakEvaluation?> completeTask(
+    DailyPlanTask task, {
+    int progressIncrement = 50,
+  }) async {
+    final current = state.valueOrNull;
+    if (current == null) return null;
+
+    if (task.isChallenge && current.challenge != null) {
+      await _homeRepo.markChallengeCompleted(current.challenge!.id, uid: uid);
+    }
+
+    final updatedTasks = current.plan.tasks
+        .map(
+          (t) => t.id == task.id ? t.copyWith(isCompleted: true) : t,
+        )
+        .toList();
+    final updatedPlan = current.plan.copyWith(tasks: updatedTasks);
+
+    final updatedLessons = task.isChallenge
+        ? current.lessons
+        : await _incrementLessonForSection(
+            current.lessons,
+            section: task.section,
+            unitId: task.lessonUnitId,
+            increment: progressIncrement,
+          );
+
+    final todayIst = await _resolveTodayIst();
+    await _homeRepo.saveDailyPlan(updatedPlan);
+    final streakEval = await _homeRepo.applyStreakTransaction(
+      uid: uid,
+      todayIst: todayIst,
+      isPlanFullyComplete: updatedPlan.isFullyCompleted,
+      fallbackStreak: current.streak,
+    );
+
+    if (!mounted) return streakEval;
+    final nextData = current.copyWith(
+      plan: updatedPlan,
+      lessons: updatedLessons,
+      challenge: task.isChallenge && current.challenge != null
+          ? current.challenge!.copyWith(isCompleted: true)
+          : current.challenge,
+      streak: streakEval.streak,
+      lastStreakDate: streakEval.lastCompletedDate,
+    );
+    state = AsyncValue.data(nextData);
+    await _syncNotifications(nextData);
+    return streakEval;
+  }
+
+  /// Updates a lesson unit's progress after a practice activity finishes,
+  /// marks matching Today's Plan task complete, and evaluates streak transactionally.
+  Future<StreakEvaluation?> completeLessonProgress({
+    required String unitId,
+    required McqSection section,
+    int progressIncrement = 50,
+  }) async {
+    final current = state.valueOrNull;
+    if (current == null) return null;
+
+    final updatedLessons = await _incrementLessonForSection(
+      current.lessons,
+      section: section,
+      unitId: unitId,
+      increment: progressIncrement,
+    );
+
+    final updatedTasks = current.plan.tasks
+        .map(
+          (t) => (t.lessonUnitId == unitId || (!t.isChallenge && t.section == section))
+              ? t.copyWith(isCompleted: true)
+              : t,
+        )
+        .toList();
+    final updatedPlan = current.plan.copyWith(tasks: updatedTasks);
+
+    final todayIst = await _resolveTodayIst();
+    await _homeRepo.saveDailyPlan(updatedPlan);
+    final streakEval = await _homeRepo.applyStreakTransaction(
+      uid: uid,
+      todayIst: todayIst,
+      isPlanFullyComplete: updatedPlan.isFullyCompleted,
+      fallbackStreak: current.streak,
+    );
+
+    if (!mounted) return streakEval;
+    final nextData = current.copyWith(
+      plan: updatedPlan,
+      lessons: updatedLessons,
+      streak: streakEval.streak,
+      lastStreakDate: streakEval.lastCompletedDate,
+    );
+    state = AsyncValue.data(nextData);
+    await _syncNotifications(nextData);
+    return streakEval;
+  }
+
+  /// Re-evaluates and schedules reminders for the current dashboard snapshot.
+  Future<void> syncNotificationsNow() async {
+    final current = state.valueOrNull;
+    if (current != null) {
+      await _syncNotifications(current);
+    }
+  }
+
+  Future<void> _syncNotifications(HomeDashboardData data) async {
+    final user = ref.read(authStateProvider).valueOrNull?.user;
+    final pendingLesson = data.lessons
+        .where((u) => u.isUnlocked && !u.isCompleted)
+        .firstOrNull;
+    final pendingTasks = data.plan.tasks.where((t) => !t.isCompleted).length;
+
+    await ref.read(notificationServiceProvider).syncReminders(
+      ReminderSyncRequest(
+        uid: uid,
+        hour: user?.notificationHour ?? 8,
+        minute: user?.notificationMinute ?? 0,
+        streak: data.streak,
+        isPlanCompleteToday: data.plan.isFullyCompleted,
+        pendingLessonTitle: pendingLesson?.title,
+        pendingTaskCount: pendingTasks,
+      ),
+      nowOverride: _fallbackNow,
+    );
+  }
+
+  Future<void> completeDailyChallenge() async {
+    final current = state.valueOrNull;
+    final challenge = current?.challenge;
+    if (current == null || challenge == null) return;
+
+    await _homeRepo.markChallengeCompleted(challenge.id, uid: uid);
+
+    final updatedTasks = current.plan.tasks
+        .map(
+          (t) => t.isChallenge ? t.copyWith(isCompleted: true) : t,
+        )
+        .toList();
+    final updatedPlan = current.plan.copyWith(tasks: updatedTasks);
+
+    final todayIst = await _resolveTodayIst();
+    await _homeRepo.saveDailyPlan(updatedPlan);
+    final streakEval = await _homeRepo.applyStreakTransaction(
+      uid: uid,
+      todayIst: todayIst,
+      isPlanFullyComplete: updatedPlan.isFullyCompleted,
+      fallbackStreak: current.streak,
+    );
+
+    if (!mounted) return;
+    final nextData = current.copyWith(
+      plan: updatedPlan,
+      challenge: challenge.copyWith(isCompleted: true),
+      streak: streakEval.streak,
+      lastStreakDate: streakEval.lastCompletedDate,
+    );
+    state = AsyncValue.data(nextData);
+    await _syncNotifications(nextData);
+  }
+
+  Future<List<LessonUnit>> _incrementLessonForSection(
+    List<LessonUnit> currentLessons, {
+    required McqSection section,
+    required String unitId,
+    required int increment,
+  }) async {
+    final updated = List<LessonUnit>.from(currentLessons);
+    final idx = updated.indexWhere(
+      (u) => u.id == unitId || (u.isUnlocked && !u.isCompleted && u.section == section),
+    );
+    if (idx >= 0 && updated[idx].isUnlocked) {
+      final target = updated[idx];
+      if (target.isCompleted) {
+        return LessonUnit.resolveUnlockStates(updated);
+      }
+      final nextProgress = (target.progress + increment).clamp(0, 100);
+      final modified = target.copyWith(
+        progress: nextProgress,
+        status: nextProgress >= 100 ? LessonStatus.completed : LessonStatus.unlocked,
+      );
+      updated[idx] = modified;
+      await _homeRepo.saveLessonProgress(uid: uid, unit: modified);
+      return LessonUnit.resolveUnlockStates(updated);
+    }
+    return LessonUnit.resolveUnlockStates(updated);
+  }
+}
+
+final homeDashboardProvider =
+    StateNotifierProvider<HomeController, AsyncValue<HomeDashboardData>>((ref) {
+  final user = ref.watch(authStateProvider).valueOrNull?.user;
+  return HomeController(
+    ref: ref,
+    uid: user?.uid ?? '',
+    initialStreak: user?.streak ?? 0,
+    userLevel: user?.level ?? 'Unplaced',
+    dailyMinutes: user?.dailyMinutes ?? 30,
+  );
+});

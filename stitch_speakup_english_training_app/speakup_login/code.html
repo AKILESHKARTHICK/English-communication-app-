@@ -1,0 +1,223 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpeakUp — Login</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1F3A5F',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EBF1FF',
+        'on-primary-container': '#143155',
+        'accent-teal': '#2A9D8F',
+        'on-accent-teal': '#00201C',
+        'teal-text': '#006A60',
+        'teal-container': '#E6F6F4',
+        'on-teal-container': '#003731',
+        'highlight-orange': '#F4A261',
+        'on-highlight-orange': '#2F1400',
+        'orange-container': '#FFEDE3',
+        'on-orange-container': '#6F3800',
+        'success': '#2E9E6B',
+        'on-success': '#252525',
+        'success-container': '#E6F7EE',
+        'on-success-container': '#003821',
+        'error': '#D64545',
+        'on-error': '#0A0A0A',
+        'error-container': '#FFEDEB',
+        'on-error-container': '#68000C',
+        'light-background': '#F7F9FB',
+        'light-on-background': '#191C1E',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#191C1E',
+        'light-surface-variant': '#EFF1F3',
+        'light-on-surface-variant': '#5C5F61',
+        'light-outline': '#C4C7C9',
+        'light-outline-variant': '#E0E3E5',
+        'dark-background': '#11161D',
+        'dark-on-background': '#E8EDF2',
+        'dark-surface': '#1A222D',
+        'dark-on-surface': '#E8EDF2',
+        'dark-surface-variant': '#242F3D',
+        'dark-on-surface-variant': '#A8ABB4',
+        'dark-outline': '#43474E',
+        'dark-outline-variant': '#2D3744',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Poppins"', 'sans-serif'],
+        'headline': ['"Poppins"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Poppins:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-light-background flex flex-col px-page-margin py-gutter-xl gap-gutter-xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Brand Header -->
+    <header class="flex flex-col items-center text-center gap-gutter-sm pt-gutter-sm">
+      <div class="w-14 h-14 rounded-lg bg-primary text-on-primary shadow-[0_6px_18px_rgba(31,58,95,0.18)] flex items-center justify-center" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M16 4C9.373 4 4 8.925 4 15c0 2.79 1.138 5.335 3.012 7.267L5.5 27.5l5.588-2.067A12.97 12.97 0 0 0 16 26c6.627 0 12-4.925 12-11S22.627 4 16 4Z" fill="#2A9D8F"></path>
+          <rect x="14.5" y="10" width="3" height="10" rx="1.5" fill="#FFFFFF"></rect>
+          <rect x="10" y="12.5" width="3" height="5" rx="1.5" fill="#FFFFFF"></rect>
+          <rect x="19" y="12.5" width="3" height="5" rx="1.5" fill="#FFFFFF"></rect>
+        </svg>
+      </div>
+      <div class="flex flex-col gap-gutter-xs">
+        <h1 class="font-headline text-headline-lg text-primary" data-design-text-token="headline-lg">SpeakUp</h1>
+        <p class="font-body text-body-lg text-light-on-surface-variant" data-design-text-token="body-lg">Speak English with confidence</p>
+      </div>
+    </header>
+
+    <!-- Login / Register Switcher -->
+    <!-- COMPONENT: tabs-horizontal -->
+    <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="w-full">
+      <div role="tablist" aria-label="Account mode" class="grid grid-cols-2 p-gutter-xs rounded-md bg-light-surface-variant gap-gutter-xs">
+        <a href="#login" role="tab" id="tab-login" aria-selected="true" class="flex items-center justify-center py-gutter-sm rounded-sm bg-light-surface text-primary shadow-sm font-headline text-label-lg">
+          <span data-design-text-token="label-lg">Login</span>
+        </a>
+        <a href="../register/Register.html" role="tab" id="tab-register" aria-selected="false" class="flex items-center justify-center py-gutter-sm rounded-sm text-light-on-surface-variant hover:text-primary font-headline text-label-lg">
+          <span data-design-text-token="label-lg">Register</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Login Form Card -->
+    <main class="flex flex-col gap-gutter-xl">
+      <!-- COMPONENT: card-elevated -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full bg-light-surface text-light-on-surface rounded-lg p-gutter-xl shadow-[0_4px_16px_rgba(31,58,95,0.06)] flex flex-col gap-gutter-lg">
+        <form class="flex flex-col gap-gutter-lg" onsubmit="return false;">
+
+          <!-- Email or Phone -->
+          <div class="flex flex-col gap-gutter-xs">
+            <label for="login-identifier" class="font-label text-label-md text-primary" data-design-text-token="label-md">Email or phone</label>
+            <input id="login-identifier" type="text" autocomplete="username" placeholder="maya.patel@college.edu" class="w-full rounded-md border border-light-outline-variant bg-light-background px-gutter-lg py-gutter-md font-body text-body-lg text-light-on-surface placeholder:text-light-on-surface-variant focus:border-accent-teal focus:ring-2 focus:ring-accent-teal/20 focus:outline-none" fdprocessedid="3mcffs">
+          </div>
+
+          <!-- Password with Show/Hide Toggle -->
+          <div class="flex flex-col gap-gutter-xs">
+            <label for="login-password" class="font-label text-label-md text-primary" data-design-text-token="label-md">Password</label>
+            <div class="relative flex items-center">
+              <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter your password" class="w-full rounded-md border border-light-outline-variant bg-light-background pl-gutter-lg pr-12 py-gutter-md font-body text-body-lg text-light-on-surface placeholder:text-light-on-surface-variant focus:border-accent-teal focus:ring-2 focus:ring-accent-teal/20 focus:outline-none" fdprocessedid="kys9tg">
+              <button type="button" id="toggle-login-password" aria-label="Show password" class="absolute right-2 inline-flex items-center justify-center w-10 h-10 rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal" fdprocessedid="svj5lh">
+                <span id="toggle-login-password-icon" class="material-symbols-outlined text-headline-md" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Forgot Password Link -->
+          <div class="flex justify-end">
+            <a href="#forgot-password" class="font-label text-label-md text-teal-text hover:underline" data-design-text-token="label-md">Forgot password?</a>
+          </div>
+
+          <!-- Large Teal Login Button -->
+          <!-- COMPONENT: button-teal -->
+          <button data-component-id="button-teal" data-component-type="button" data-component-variant="accent" type="submit" class="w-full inline-flex items-center justify-center px-gutter-xl py-gutter-lg rounded-md bg-accent-teal text-on-accent-teal font-headline text-label-lg shadow-sm hover:opacity-95 active:scale-95 transition-transform duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2" fdprocessedid="ytlzol">
+            <span data-design-text-token="label-lg">Login</span>
+          </button>
+
+          <!-- "or" Divider -->
+          <div class="flex items-center gap-gutter-md" aria-hidden="true">
+            <div class="h-px flex-1 bg-light-outline-variant"></div>
+            
+            <div class="h-px flex-1 bg-light-outline-variant"></div>
+          </div>
+
+          <!-- Continue with Google Button -->
+          <!-- COMPONENT: button-secondary -->
+          
+
+        </form>
+      </article>
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      var input = document.getElementById('login-password');
+      var toggle = document.getElementById('toggle-login-password');
+      var icon = document.getElementById('toggle-login-password-icon');
+      if (input && toggle && icon) {
+        toggle.addEventListener('click', function () {
+          var isHidden = input.type === 'password';
+          input.type = isHidden ? 'text' : 'password';
+          icon.textContent = isHidden ? 'visibility_off' : 'visibility';
+          toggle.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+        });
+      }
+    })();
+  </script>
+
+
+<span id="PING_CONTENT_PUSH_NOTIFICATION" style="display: none;"></span><span id="PING_IFRAME_FORM_DETECTION" style="display: none;"></span></body></html>

@@ -1,0 +1,207 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpeakUp — MCQ Test</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1F3A5F',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EBF1FF',
+        'on-primary-container': '#143155',
+        'accent-teal': '#2A9D8F',
+        'on-accent-teal': '#00201C',
+        'teal-text': '#006A60',
+        'teal-container': '#E6F6F4',
+        'on-teal-container': '#003731',
+        'highlight-orange': '#F4A261',
+        'on-highlight-orange': '#2F1400',
+        'orange-container': '#FFEDE3',
+        'on-orange-container': '#6F3800',
+        'success': '#2E9E6B',
+        'on-success': '#252525',
+        'success-container': '#E6F7EE',
+        'on-success-container': '#003821',
+        'error': '#D64545',
+        'on-error': '#0A0A0A',
+        'error-container': '#FFEDEB',
+        'on-error-container': '#68000C',
+        'light-background': '#F7F9FB',
+        'light-on-background': '#191C1E',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#191C1E',
+        'light-surface-variant': '#EFF1F3',
+        'light-on-surface-variant': '#5C5F61',
+        'light-outline': '#C4C7C9',
+        'light-outline-variant': '#E0E3E5',
+        'dark-background': '#11161D',
+        'dark-on-background': '#E8EDF2',
+        'dark-surface': '#1A222D',
+        'dark-on-surface': '#E8EDF2',
+        'dark-surface-variant': '#242F3D',
+        'dark-on-surface-variant': '#A8ABB4',
+        'dark-outline': '#43474E',
+        'dark-outline-variant': '#2D3744',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Poppins"', 'sans-serif'],
+        'headline': ['"Poppins"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Poppins:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-light-background flex flex-col px-page-margin py-gutter-xl justify-between gap-section" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Bar: Progress, Countdown Timer Chip, Close Icon -->
+    <header class="flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between gap-gutter-md">
+        <span class="font-headline text-label-lg text-primary tabular-nums" data-design-text-token="label-lg">Question 12 of 25</span>
+
+        <div class="flex items-center gap-gutter-sm">
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-orange-container text-on-orange-container font-label text-label-md tabular-nums">
+            <span class="material-symbols-outlined text-body-lg" aria-hidden="true">timer</span>
+            <span data-design-text-token="label-md">00:30</span>
+          </span>
+
+          <!-- COMPONENT: button-icon -->
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Exit test" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface text-primary border border-light-outline-variant shadow-sm hover:bg-primary-container active:scale-95 transition-transform duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">close</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Progress Bar (12/25 = 48%) -->
+      <div class="w-full h-2.5 rounded-full bg-light-surface-variant overflow-hidden" role="progressbar" aria-valuenow="48" aria-valuemin="0" aria-valuemax="100" aria-label="Test progress: Question 12 of 25">
+        <div class="h-full w-1/2 rounded-full bg-accent-teal"></div>
+      </div>
+    </header>
+
+    <!-- Center: Question Card + Four Options -->
+    <main class="flex-1 flex flex-col justify-center gap-gutter-lg">
+      <!-- COMPONENT: card-elevated -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full bg-light-surface text-light-on-surface rounded-lg p-gutter-xl shadow-[0_4px_16px_rgba(31,58,95,0.06)] flex flex-col gap-gutter-xl">
+        <div class="flex flex-col gap-gutter-sm">
+          <span class="font-label text-label-md text-teal-text" data-design-text-token="label-md">Choose the correct sentence:</span>
+          <h1 class="font-headline text-headline-md text-primary text-pretty" data-design-text-token="headline-md">
+            She ___ to school every day.
+          </h1>
+        </div>
+
+        <!-- 4 Option Buttons -->
+        <div class="flex flex-col gap-gutter-md" role="radiogroup" aria-label="Answer choices">
+          <button type="button" role="radio" aria-checked="false" class="mcq-option w-full flex items-center justify-between px-gutter-lg py-gutter-md rounded-md border border-light-outline-variant bg-light-background text-light-on-surface hover:border-primary/40 text-left transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="flex items-center gap-gutter-md">
+              <span class="option-badge w-8 h-8 rounded-full bg-light-surface-variant text-primary font-headline text-label-md flex items-center justify-center shrink-0" data-design-text-token="label-md">A</span>
+              <span class="font-body text-body-lg" data-design-text-token="body-lg">go</span>
+            </span>
+          </button>
+
+          <button type="button" role="radio" aria-checked="true" class="mcq-option w-full flex items-center justify-between px-gutter-lg py-gutter-md rounded-md border-2 border-accent-teal bg-teal-container text-on-teal-container text-left transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="flex items-center gap-gutter-md">
+              <span class="option-badge w-8 h-8 rounded-full bg-accent-teal text-on-accent-teal font-headline text-label-md flex items-center justify-center shrink-0" data-design-text-token="label-md">B</span>
+              <span class="font-body text-body-lg" data-design-text-token="body-lg">goes</span>
+            </span>
+            <span class="option-check material-symbols-outlined text-headline-md text-teal-text" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+          </button>
+
+          <button type="button" role="radio" aria-checked="false" class="mcq-option w-full flex items-center justify-between px-gutter-lg py-gutter-md rounded-md border border-light-outline-variant bg-light-background text-light-on-surface hover:border-primary/40 text-left transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="flex items-center gap-gutter-md">
+              <span class="option-badge w-8 h-8 rounded-full bg-light-surface-variant text-primary font-headline text-label-md flex items-center justify-center shrink-0" data-design-text-token="label-md">C</span>
+              <span class="font-body text-body-lg" data-design-text-token="body-lg">going</span>
+            </span>
+          </button>
+
+          <button type="button" role="radio" aria-checked="false" class="mcq-option w-full flex items-center justify-between px-gutter-lg py-gutter-md rounded-md border border-light-outline-variant bg-light-background text-light-on-surface hover:border-primary/40 text-left transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="flex items-center gap-gutter-md">
+              <span class="option-badge w-8 h-8 rounded-full bg-light-surface-variant text-primary font-headline text-label-md flex items-center justify-center shrink-0" data-design-text-token="label-md">D</span>
+              <span class="font-body text-body-lg" data-design-text-token="body-lg">gone</span>
+            </span>
+          </button>
+        </div>
+      </article>
+    </main>
+
+    <!-- Bottom: Large Next Button (No Bottom Tab Bar During Questions) -->
+    <footer class="pt-gutter-md">
+      <!-- COMPONENT: button-primary -->
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-lg rounded-md bg-primary text-on-primary font-headline text-label-lg shadow-sm hover:opacity-95 active:scale-95 transition-transform duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal focus-visible:ring-offset-2">
+        <span data-design-text-token="label-lg">Next</span>
+        <span class="material-symbols-outlined text-headline-md" aria-hidden="true">arrow_forward</span>
+      </button>
+    </footer>
+
+  </div>
+
+
+</body></html>

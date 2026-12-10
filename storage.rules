@@ -1,0 +1,30 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Student profile avatars:
+    // - Any signed-in user can view avatars (e.g. peers/leaderboard).
+    // - Only the account owner can upload, replace, or delete their image.
+    // - Restricted to image/* MIME types under 5 MB.
+    match /users/{userId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow create, update: if isOwner(userId)
+        && request.resource != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isOwner(userId);
+    }
+
+    // Explicit deny-all fallback for any unmapped bucket path.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

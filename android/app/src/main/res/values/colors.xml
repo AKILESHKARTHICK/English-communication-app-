@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="speakup_splash_bg">#1F3A5F</color>
+    <color name="speakup_accent_teal">#2A9D8F</color>
+    <color name="speakup_highlight_orange">#F4A261</color>
+    <color name="speakup_background">#F7F9FB</color>
+</resources>

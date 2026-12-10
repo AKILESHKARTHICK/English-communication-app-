@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Student profiles & notification tokens: only the owner can read/write.
+    match /users/{userId} {
+      allow read, create, update, delete: if isOwner(userId);
+
+      match /aiUsage/{dateKey} {
+        allow read: if isOwner(userId);
+        // Server Cloud Function `aiAssistant` enforces daily free quota.
+        allow write: if false;
+      }
+    }
+
+    // Pronounce and Compare leaderboard:
+    // Any signed-in user can view rankings; only the `submitPronounceScore`
+    // Cloud Function (Admin SDK) can create/update validated scores to prevent
+    // cheating. Account owners may delete their own entry during account removal.
+    match /leaderboard/{userId} {
+      allow read: if isSignedIn();
+      allow create, update: if false;
+      allow delete: if isOwner(userId);
+    }
+
+    // Audited Pronounce and Compare round logs (server-written only; owner
+    // may delete upon account deletion).
+    match /pronounceRounds/{roundId} {
+      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if false;
+    }
+
+    // 1v1 Pronounce and Compare challenges:
+    // Any signed-in user can view/join open challenges; creator can initialize
+    // a 10-word challenge; score & winner updates are server-only via Cloud Functions.
+    match /challenges/{challengeId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.challengerUid == request.auth.uid
+        && request.resource.data.wordIds is list
+        && request.resource.data.wordIds.size() == 10
+        && request.resource.data.status == 'waiting'
+        && request.resource.data.challengerTotal == 0
+        && request.resource.data.opponentTotal == 0;
+      allow update, delete: if false;
+    }
+
+    // User-owned learning data: users can only change their own records.
+    match /tests/{testId} {
+      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid;
+    }
+
+    match /dailyPlans/{planId} {
+      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid;
+    }
+
+    match /progress/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /lessons/{lessonId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    match /lessons/{lessonId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /dailyChallenges/{dateKey} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /aiChats/{userId}/messages/{messageId} {
+      allow read, create, delete: if isOwner(userId);
+      allow update: if false;
+    }
+
+    match /speechAttempts/{attemptId} {
+      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid;
+    }
+
+    // Default deny for any unrecognized collection.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

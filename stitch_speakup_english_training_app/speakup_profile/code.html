@@ -1,0 +1,331 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpeakUp — Profile</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1F3A5F',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EBF1FF',
+        'on-primary-container': '#143155',
+        'accent-teal': '#2A9D8F',
+        'on-accent-teal': '#00201C',
+        'teal-text': '#006A60',
+        'teal-container': '#E6F6F4',
+        'on-teal-container': '#003731',
+        'highlight-orange': '#F4A261',
+        'on-highlight-orange': '#2F1400',
+        'orange-container': '#FFEDE3',
+        'on-orange-container': '#6F3800',
+        'success': '#2E9E6B',
+        'on-success': '#252525',
+        'success-container': '#E6F7EE',
+        'on-success-container': '#003821',
+        'error': '#D64545',
+        'on-error': '#0A0A0A',
+        'error-container': '#FFEDEB',
+        'on-error-container': '#68000C',
+        'light-background': '#F7F9FB',
+        'light-on-background': '#191C1E',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#191C1E',
+        'light-surface-variant': '#EFF1F3',
+        'light-on-surface-variant': '#5C5F61',
+        'light-outline': '#C4C7C9',
+        'light-outline-variant': '#E0E3E5',
+        'dark-background': '#11161D',
+        'dark-on-background': '#E8EDF2',
+        'dark-surface': '#1A222D',
+        'dark-on-surface': '#E8EDF2',
+        'dark-surface-variant': '#242F3D',
+        'dark-on-surface-variant': '#A8ABB4',
+        'dark-outline': '#43474E',
+        'dark-outline-variant': '#2D3744',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Poppins"', 'sans-serif'],
+        'headline': ['"Poppins"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Poppins:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-light-background flex flex-col pb-28" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Profile Header -->
+    <header class="px-page-margin pt-gutter-xl pb-gutter-lg flex flex-col items-center text-center gap-gutter-md">
+      <!-- Avatar with Edit Icon -->
+      <div class="relative">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrA617FExYA-LbGV3PdqI9oyXcY81oOa1qsos225g1uT3J9T_DghjxmtvFxSX-wVzCdd24g_E_XdReeLFELQK7CoUu_V-N7C_fdK6Oz_49u2tek9Oco8b0VYEnmBsJnEqpDXGa_VunD2oUyNUuiApsc7VcLdrK4rlQBooNgwW9cSjEVBEXA-29E7l87pZn5vPGhswLwtRm6Zmfo23LSBIa9-MlovWNnoak1i5dgVLvU55ou1zKNKkw" alt="Priya Sharma" class="w-24 h-24 rounded-full object-cover border-4 border-light-surface shadow-[0_6px_20px_rgba(31,58,95,0.12)]">
+        <button type="button" aria-label="Edit profile photo" class="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-accent-teal text-on-accent-teal border-2 border-light-surface shadow-sm flex items-center justify-center hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-body-lg" aria-hidden="true">edit</span>
+        </button>
+      </div>
+
+      <!-- Name, College, Goal -->
+      <div class="flex flex-col items-center gap-gutter-xs">
+        <h1 class="font-headline text-headline-lg text-primary" data-design-text-token="headline-lg">Priya Sharma</h1>
+        <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">St. Xavier&#39;s College · Goal: Interview</p>
+      </div>
+
+      <!-- Level Badge + Streak Chip -->
+      <div class="flex items-center justify-center gap-gutter-sm">
+        <!-- COMPONENT: badge-status -->
+        <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center px-gutter-md py-gutter-xs rounded-full bg-teal-container text-on-teal-container font-label text-label-md">
+          <span data-design-text-token="label-md">Intermediate</span>
+        </span>
+
+        <!-- COMPONENT: badge-numeric -->
+        <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-orange-container text-on-orange-container font-label text-label-md tabular-nums">
+          <span class="material-symbols-outlined text-body-lg text-on-orange-container" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">local_fire_department</span>
+          <span data-design-text-token="label-md">12 day streak</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="px-page-margin flex flex-col gap-section">
+
+      <!-- Go Premium Gradient Card -->
+      <section aria-labelledby="premium-heading">
+        <article class="w-full rounded-lg p-gutter-xl bg-gradient-to-br from-primary to-teal-text text-on-primary shadow-[0_8px_24px_rgba(31,58,95,0.18)] flex flex-col gap-gutter-lg">
+          <div class="flex items-start justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-xs">
+              <h2 id="premium-heading" class="font-headline text-headline-md text-on-primary" data-design-text-token="headline-md">Go Premium</h2>
+              <p class="font-body text-body-md text-primary-container text-pretty" data-design-text-token="body-md">
+                No ads, unlimited AI assistant, PDF reports
+              </p>
+            </div>
+            <span class="material-symbols-outlined text-headline-lg text-highlight-orange shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">workspace_premium</span>
+          </div>
+
+          <!-- 3 Selectable Plan Cards -->
+          <div class="grid grid-cols-3 gap-gutter-sm items-stretch" role="radiogroup" aria-label="Premium plans">
+            <button type="button" role="radio" aria-checked="false" class="plan-card h-full rounded-md p-gutter-md bg-on-primary/10 border border-on-primary/25 text-on-primary flex flex-col items-center justify-between gap-gutter-xs text-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight-orange">
+              <span class="font-label text-label-sm text-primary-container" data-design-text-token="label-sm">1 month</span>
+              <span class="font-headline text-title-md text-on-primary tabular-nums" data-design-text-token="title-md">Rs 20</span>
+            </button>
+
+            <button type="button" role="radio" aria-checked="false" class="plan-card h-full rounded-md p-gutter-md bg-on-primary/10 border border-on-primary/25 text-on-primary flex flex-col items-center justify-between gap-gutter-xs text-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight-orange">
+              <span class="font-label text-label-sm text-primary-container" data-design-text-token="label-sm">6 months</span>
+              <span class="font-headline text-title-md text-on-primary tabular-nums" data-design-text-token="title-md">Rs 100</span>
+            </button>
+
+            <button type="button" role="radio" aria-checked="true" class="plan-card h-full rounded-md p-gutter-md bg-light-surface text-primary border-2 border-highlight-orange flex flex-col items-center justify-between gap-gutter-xs text-center shadow-sm transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight-orange">
+              <span class="px-gutter-xs py-0.5 rounded-full bg-highlight-orange text-on-highlight-orange font-label text-label-sm" data-design-text-token="label-sm">Best value</span>
+              <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">12 months</span>
+              <span class="font-headline text-title-md text-primary tabular-nums" data-design-text-token="title-md">Rs 150</span>
+            </button>
+          </div>
+
+          <div class="flex flex-col items-center gap-gutter-sm">
+            <button type="button" class="w-full inline-flex items-center justify-center px-gutter-xl py-gutter-md rounded-md bg-highlight-orange text-on-highlight-orange font-headline text-label-lg shadow-sm hover:opacity-95 active:scale-95 transition-transform duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-primary">
+              <span data-design-text-token="label-lg">Upgrade</span>
+            </button>
+
+            <a href="#restore-purchases" class="font-label text-label-sm text-primary-container hover:underline" data-design-text-token="label-sm">
+              Restore purchases
+            </a>
+          </div>
+        </article>
+      </section>
+
+      <!-- Settings List -->
+      <section aria-labelledby="settings-heading" class="flex flex-col gap-gutter-md">
+        <h2 id="settings-heading" class="font-headline text-headline-md text-primary" data-design-text-token="headline-md">Settings</h2>
+
+        <article class="w-full bg-light-surface text-light-on-surface rounded-lg shadow-[0_4px_16px_rgba(31,58,95,0.06)] overflow-hidden divide-y divide-light-outline-variant">
+          <a href="#edit-details" class="flex items-center justify-between px-gutter-xl py-gutter-lg hover:bg-light-background transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-headline-md text-teal-text" aria-hidden="true">person_outline</span>
+              <span class="font-body text-body-lg text-primary" data-design-text-token="body-lg">Edit details</span>
+            </span>
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <a href="#change-password" class="flex items-center justify-between px-gutter-xl py-gutter-lg hover:bg-light-background transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-headline-md text-teal-text" aria-hidden="true">lock_outline</span>
+              <span class="font-body text-body-lg text-primary" data-design-text-token="body-lg">Change password</span>
+            </span>
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <a href="#notification-time" class="flex items-center justify-between px-gutter-xl py-gutter-lg hover:bg-light-background transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-headline-md text-teal-text" aria-hidden="true">notifications_none</span>
+              <span class="font-body text-body-lg text-primary" data-design-text-token="body-lg">Notification time</span>
+            </span>
+            <span class="font-label text-label-md text-light-on-surface-variant tabular-nums" data-design-text-token="label-md">8:00 AM</span>
+          </a>
+
+          <a href="#language" class="flex items-center justify-between px-gutter-xl py-gutter-lg hover:bg-light-background transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-headline-md text-teal-text" aria-hidden="true">translate</span>
+              <span class="font-body text-body-lg text-primary" data-design-text-token="body-lg">Language</span>
+            </span>
+            <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Hindi</span>
+          </a>
+
+          <a href="#daily-goal" class="flex items-center justify-between px-gutter-xl py-gutter-lg hover:bg-light-background transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-headline-md text-teal-text" aria-hidden="true">flag</span>
+              <span class="font-body text-body-lg text-primary" data-design-text-token="body-lg">Daily goal</span>
+            </span>
+            <span class="font-label text-label-md text-light-on-surface-variant tabular-nums" data-design-text-token="label-md">30 min</span>
+          </a>
+        </article>
+      </section>
+
+      <!-- Legal & Support List -->
+      <section aria-label="Support and legal">
+        <article class="w-full bg-light-surface text-light-on-surface rounded-lg shadow-[0_4px_16px_rgba(31,58,95,0.06)] overflow-hidden divide-y divide-light-outline-variant">
+          <a href="#privacy-policy" class="flex items-center justify-between px-gutter-xl py-gutter-lg hover:bg-light-background transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-headline-md text-light-on-surface-variant" aria-hidden="true">shield</span>
+              <span class="font-body text-body-lg text-primary" data-design-text-token="body-lg">Privacy policy</span>
+            </span>
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <a href="#terms" class="flex items-center justify-between px-gutter-xl py-gutter-lg hover:bg-light-background transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-headline-md text-light-on-surface-variant" aria-hidden="true">description</span>
+              <span class="font-body text-body-lg text-primary" data-design-text-token="body-lg">Terms</span>
+            </span>
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <a href="#support" class="flex items-center justify-between px-gutter-xl py-gutter-lg hover:bg-light-background transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-headline-md text-light-on-surface-variant" aria-hidden="true">help_outline</span>
+              <span class="font-body text-body-lg text-primary" data-design-text-token="body-lg">Support and feedback</span>
+            </span>
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+          </a>
+        </article>
+      </section>
+
+      <!-- Account Actions: Logout & Delete Account -->
+      <section aria-label="Account actions" class="flex flex-col items-center gap-gutter-md pb-gutter-md">
+        <!-- COMPONENT: button-secondary -->
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-md rounded-md bg-light-surface text-primary border border-light-outline-variant font-headline text-label-lg shadow-sm hover:bg-light-surface-variant active:scale-95 transition-transform duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">logout</span>
+          <span data-design-text-token="label-lg">Logout</span>
+        </button>
+
+        <button type="button" class="inline-flex items-center justify-center px-gutter-lg py-gutter-sm rounded-md text-on-error-container hover:bg-error-container font-headline text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error">
+          <span data-design-text-token="label-lg">Delete account</span>
+        </button>
+      </section>
+
+    </main>
+
+    <!-- Persistent 5-Tab Bottom Navigation Bar (Profile Active) -->
+    <nav aria-label="Main navigation" class="fixed bottom-0 inset-x-0 z-30 max-w-md mx-auto bg-light-surface border-t border-light-outline-variant shadow-[0_-4px_16px_rgba(31,58,95,0.05)]">
+      <!-- COMPONENT: tabs-with-icon -->
+      <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon">
+        <div role="tablist" aria-label="Primary destinations" class="grid grid-cols-5 px-gutter-xs py-gutter-sm">
+          <button role="tab" id="nav-home" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">home</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+          </button>
+
+          <button role="tab" id="nav-speaking" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">mic</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Speaking</span>
+          </button>
+
+          <button role="tab" id="nav-test" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">quiz</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Test</span>
+          </button>
+
+          <button role="tab" id="nav-progress" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">bar_chart</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Progress</span>
+          </button>
+
+          <button role="tab" id="nav-profile" aria-selected="true" tabindex="0" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-teal-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="material-symbols-outlined text-headline-md text-accent-teal" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">person</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Profile</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+  </div>
+
+
+</body></html>
