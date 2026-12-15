@@ -456,6 +456,50 @@ void main() {
       expect(plan.tasks.length, 4);
     });
 
+    test('adapts lesson count and task durations cleanly for 15, 30, and 45 min goals', () {
+      const fiveLessons = [
+        LessonUnit(id: 'u1', title: 'Pronunciation', section: McqSection.pronunciation, progress: 0, isUnlocked: true, orderIndex: 0),
+        LessonUnit(id: 'u2', title: 'Speaking', section: McqSection.speaking, progress: 0, isUnlocked: false, orderIndex: 1),
+        LessonUnit(id: 'u3', title: 'Grammar', section: McqSection.grammar, progress: 0, isUnlocked: false, orderIndex: 2),
+        LessonUnit(id: 'u4', title: 'Vocabulary', section: McqSection.vocabulary, progress: 0, isUnlocked: false, orderIndex: 3),
+        LessonUnit(id: 'u5', title: 'Listening', section: McqSection.listening, progress: 0, isUnlocked: false, orderIndex: 4),
+      ];
+      const ch = DailyChallenge(id: '2026-12-15', prompt: 'Speak 60s', isCompleted: false);
+
+      final plan15 = DailyPlanGenerator.generate(
+        uid: 'u1',
+        date: DateTime.utc(2026, 12, 15),
+        lessons: fiveLessons,
+        challenge: ch,
+        dailyMinutes: 15,
+      );
+      expect(plan15.totalMinutes, 15);
+      expect(plan15.tasks.length, 3); // 2 lessons + 1 challenge
+      expect(plan15.tasks.last.isChallenge, isTrue);
+
+      final plan30 = DailyPlanGenerator.generate(
+        uid: 'u1',
+        date: DateTime.utc(2026, 12, 15),
+        lessons: fiveLessons,
+        challenge: ch,
+        dailyMinutes: 30,
+      );
+      expect(plan30.totalMinutes, 30);
+      expect(plan30.tasks.length, 4); // 3 lessons + 1 challenge
+      expect(plan30.tasks.last.isChallenge, isTrue);
+
+      final plan45 = DailyPlanGenerator.generate(
+        uid: 'u1',
+        date: DateTime.utc(2026, 12, 15),
+        lessons: fiveLessons,
+        challenge: ch,
+        dailyMinutes: 45,
+      );
+      expect(plan45.totalMinutes, 45);
+      expect(plan45.tasks.length, 5); // 4 lessons + 1 challenge
+      expect(plan45.tasks.last.isChallenge, isTrue);
+    });
+
     test('unlocks next lesson unit only when previous unit reaches 50%', () {
       final lockedChain = LessonUnit.resolveUnlockStates(const [
         LessonUnit(
@@ -494,6 +538,52 @@ void main() {
         lockedChain[2],
       ]);
       expect(unlockedChain[2].isUnlocked, isTrue);
+    });
+
+    test('hides finished lessons on the next day while keeping same-day completions visible',
+        () {
+      final units = [
+        LessonUnit(
+          id: 'done_yesterday',
+          title: 'Yesterday Lesson',
+          section: McqSection.pronunciation,
+          progress: 100,
+          status: LessonStatus.completed,
+          isUnlocked: true,
+          orderIndex: 0,
+          completedAt: DateTime.utc(2026, 12, 14, 10, 0),
+        ),
+        LessonUnit(
+          id: 'done_today',
+          title: 'Today Lesson',
+          section: McqSection.grammar,
+          progress: 100,
+          status: LessonStatus.completed,
+          isUnlocked: true,
+          orderIndex: 1,
+          completedAt: DateTime.utc(2026, 12, 15, 4, 0),
+        ),
+        const LessonUnit(
+          id: 'pending_today',
+          title: 'Next Lesson',
+          section: McqSection.speaking,
+          progress: 0,
+          status: LessonStatus.unlocked,
+          isUnlocked: true,
+          orderIndex: 2,
+        ),
+      ];
+
+      final visibleOnDec15 =
+          LessonPathBuilder.hidePriorDayCompleted(units, '2026-12-15');
+      expect(
+        visibleOnDec15.map((u) => u.id).toList(),
+        ['done_today', 'pending_today'],
+      );
+
+      final visibleOnDec16 =
+          LessonPathBuilder.hidePriorDayCompleted(units, '2026-12-16');
+      expect(visibleOnDec16.map((u) => u.id).toList(), ['pending_today']);
     });
   });
 

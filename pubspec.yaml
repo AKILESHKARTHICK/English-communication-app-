@@ -57,6 +57,7 @@ dependencies:
   purchases_flutter: ^12.1.0
   google_mobile_ads: ^9.2.0
   url_launcher: ^6.3.3
+  webview_flutter: ^4.10.0
   flutter_local_notifications: ^22.3.3
   timezone: ^0.11.2
   supabase_flutter: ^2.18.4

@@ -919,3 +919,29 @@ create policy "avatars_delete_own" on storage.objects
     bucket_id = 'avatars'
     and auth.uid()::text = (storage.foldername(name))[1]
   );
+
+-- 17. Customer Feedback (submitted in-app; readable by Admin via Supabase Dashboard / service role)
+create table if not exists public.customer_feedback (
+  id uuid primary key default gen_random_uuid(),
+  uid uuid references auth.users (id) on delete set null,
+  name text not null default 'Student',
+  email_or_phone text not null default '',
+  rating integer not null default 5 check (rating >= 1 and rating <= 5),
+  category text not null default 'General',
+  message text not null,
+  status text not null default 'new',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_customer_feedback_created
+  on public.customer_feedback (created_at desc);
+
+alter table public.customer_feedback enable row level security;
+
+drop policy if exists "customer_feedback_insert_own" on public.customer_feedback;
+create policy "customer_feedback_insert_own" on public.customer_feedback
+  for insert with check (auth.uid() = uid);
+
+drop policy if exists "customer_feedback_select_own" on public.customer_feedback;
+create policy "customer_feedback_select_own" on public.customer_feedback
+  for select using (auth.uid() = uid);

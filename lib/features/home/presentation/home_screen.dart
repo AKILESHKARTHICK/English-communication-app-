@@ -260,6 +260,7 @@ class HomeScreen extends ConsumerWidget {
                 level: user?.level ?? 'Unplaced',
                 streak: data.streak,
                 currentHour: now.hour,
+                dailyMinutes: user?.dailyMinutes ?? 30,
               ),
               if (ref.watch(notificationPermissionProvider).valueOrNull ==
                   NotificationPermissionOutcome.denied) ...[

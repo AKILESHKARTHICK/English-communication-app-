@@ -1,14 +1,6 @@
-class RazorpayCheckoutResult {
-  const RazorpayCheckoutResult({
-    required this.orderId,
-    required this.paymentId,
-    required this.signature,
-  });
+import '../domain/billing_models.dart';
 
-  final String orderId;
-  final String paymentId;
-  final String signature;
-}
+export '../domain/billing_models.dart' show RazorpayCheckoutResult;
 
 Future<RazorpayCheckoutResult> openRazorpayWebCheckout({
   required String keyId,

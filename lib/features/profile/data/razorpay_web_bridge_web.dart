@@ -2,17 +2,9 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
-class RazorpayCheckoutResult {
-  const RazorpayCheckoutResult({
-    required this.orderId,
-    required this.paymentId,
-    required this.signature,
-  });
+import '../domain/billing_models.dart';
 
-  final String orderId;
-  final String paymentId;
-  final String signature;
-}
+export '../domain/billing_models.dart' show RazorpayCheckoutResult;
 
 @JS('Razorpay')
 extension type _RazorpayJs._(JSObject _) implements JSObject {

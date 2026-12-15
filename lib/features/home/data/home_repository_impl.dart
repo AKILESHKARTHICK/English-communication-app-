@@ -30,6 +30,30 @@ class HomeRepositoryImpl implements HomeRepository {
     }
   }
 
+  static DailyPlan _mergeCompletionIntoGenerated(
+    DailyPlan existing,
+    DailyPlan generated,
+  ) {
+    final completedUnitIds = existing.tasks
+        .where((t) => t.isCompleted && !t.isChallenge)
+        .map((t) => t.lessonUnitId)
+        .toSet();
+    final completedChallenge =
+        existing.tasks.any((t) => t.isCompleted && t.isChallenge);
+
+    return generated.copyWith(
+      tasks: generated.tasks
+          .map(
+            (task) => (task.isChallenge
+                    ? completedChallenge
+                    : completedUnitIds.contains(task.lessonUnitId))
+                ? task.copyWith(isCompleted: true)
+                : task,
+          )
+          .toList(growable: false),
+    );
+  }
+
   @override
   Future<DailyPlan> fetchOrCreateDailyPlan({
     required String uid,
@@ -67,6 +91,13 @@ class HomeRepositoryImpl implements HomeRepository {
           'totalMinutes': existing['total_minutes'] ?? dailyMinutes,
           'tasks': existing['tasks'] ?? const <dynamic>[],
         });
+        if (existingPlan.tasks.isNotEmpty &&
+            generated.tasks.isNotEmpty &&
+            existingPlan.totalMinutes != generated.totalMinutes) {
+          final updated = _mergeCompletionIntoGenerated(existingPlan, generated);
+          await saveDailyPlan(updated);
+          return updated;
+        }
         if (existingPlan.tasks.isNotEmpty || generated.tasks.isEmpty) {
           return existingPlan;
         }
@@ -126,6 +157,20 @@ class HomeRepositoryImpl implements HomeRepository {
         final snap = await tx.get(docRef);
         if (snap.exists && snap.data() != null) {
           final existingPlan = DailyPlan.fromMap(snap.data()!);
+          if (existingPlan.tasks.isNotEmpty &&
+              generated.tasks.isNotEmpty &&
+              existingPlan.totalMinutes != generated.totalMinutes) {
+            final updated =
+                _mergeCompletionIntoGenerated(existingPlan, generated);
+            tx.set(
+              docRef,
+              <String, dynamic>{
+                ...updated.toFirestore(updatedAt: FieldValue.serverTimestamp()),
+              },
+              SetOptions(merge: true),
+            );
+            return updated;
+          }
           if (existingPlan.tasks.isNotEmpty || generated.tasks.isEmpty) {
             return existingPlan;
           }
@@ -255,11 +300,12 @@ class HomeRepositoryImpl implements HomeRepository {
             (progRow?['completed_at'] as String?) ?? '',
           ),
           targetLevel: (row['level'] as String?) ?? 'All',
+          lessonDate: row['lesson_date'] as String?,
         );
       }).toList();
 
       return LessonPathBuilder.buildPath(
-        lessons: units,
+        lessons: LessonPathBuilder.hidePriorDayCompleted(units, todayKey),
         userLevel: userLevel,
         sectionScores: sectionScores,
       );
@@ -267,6 +313,7 @@ class HomeRepositoryImpl implements HomeRepository {
 
     if (FirebaseBootstrap.isInitialized) {
       final db = _firestore ?? FirebaseFirestore.instance;
+      final todayKey = ServerClock.formatIstDateKey(DateTime.now().toUtc());
       final lessonsSnap =
           await db.collection('lessons').orderBy('orderIndex').get();
       if (lessonsSnap.docs.isEmpty) return const <LessonUnit>[];
@@ -309,11 +356,12 @@ class HomeRepositoryImpl implements HomeRepository {
           score: (progData?['score'] as num?)?.toInt(),
           completedAt: completedAt,
           targetLevel: (data['level'] as String?) ?? 'All',
+          lessonDate: data['lessonDate'] as String?,
         );
       }).toList();
 
       return LessonPathBuilder.buildPath(
-        lessons: units,
+        lessons: LessonPathBuilder.hidePriorDayCompleted(units, todayKey),
         userLevel: userLevel,
         sectionScores: sectionScores,
       );
@@ -334,6 +382,9 @@ class HomeRepositoryImpl implements HomeRepository {
 
     if (SupabaseBootstrap.isInitialized) {
       final nowIso = DateTime.now().toUtc().toIso8601String();
+      final completedIso = unit.isCompleted
+          ? (unit.completedAt ?? DateTime.now().toUtc()).toUtc().toIso8601String()
+          : null;
       try {
         await SupabaseBootstrap.client
             .from('user_lesson_progress')
@@ -343,6 +394,7 @@ class HomeRepositoryImpl implements HomeRepository {
           'status': statusStr,
           'progress': clampedProgress,
           if (unit.score != null) 'score': unit.score,
+          'completed_at': ?completedIso,
           'updated_at': nowIso,
         });
       } on PostgrestException catch (e) {
@@ -373,6 +425,10 @@ class HomeRepositoryImpl implements HomeRepository {
         'status': statusStr,
         'progress': clampedProgress,
         if (unit.score != null) 'score': unit.score,
+        if (unit.isCompleted)
+          'completedAt': unit.completedAt != null
+              ? Timestamp.fromDate(unit.completedAt!.toUtc())
+              : FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     }

@@ -40,6 +40,19 @@ class PremiumPlan {
   }
 }
 
+/// Checkout confirmation returned by Razorpay Web or Mobile checkout.
+class RazorpayCheckoutResult {
+  const RazorpayCheckoutResult({
+    required this.orderId,
+    required this.paymentId,
+    required this.signature,
+  });
+
+  final String orderId;
+  final String paymentId;
+  final String signature;
+}
+
 /// Result returned from a billing status, purchase, or restore operation.
 class BillingResult {
   const BillingResult({

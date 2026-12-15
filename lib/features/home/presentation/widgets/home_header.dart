@@ -11,12 +11,14 @@ class HomeHeader extends StatelessWidget {
     required this.level,
     required this.streak,
     required this.currentHour,
+    this.dailyMinutes = 30,
   });
 
   final String studentName;
   final String level;
   final int streak;
   final int currentHour;
+  final int dailyMinutes;
 
   String get _firstName {
     final trimmed = studentName.trim();
@@ -47,21 +49,44 @@ class HomeHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              Container(
-                key: const Key('home_level_badge'),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.tealContainer,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  _displayLevel,
-                  style: textTheme.labelMedium?.copyWith(
-                    color: AppColors.onTealContainer,
-                    fontWeight: FontWeight.w600,
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  Container(
+                    key: const Key('home_level_badge'),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.tealContainer,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      _displayLevel,
+                      style: textTheme.labelMedium?.copyWith(
+                        color: AppColors.onTealContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
-                ),
+                  Container(
+                    key: const Key('home_daily_goal_badge'),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryContainer,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$dailyMinutes min/day',
+                      style: textTheme.labelMedium?.copyWith(
+                        color: AppColors.onPrimaryContainer,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

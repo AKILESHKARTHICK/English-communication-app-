@@ -10,6 +10,7 @@ import '../../auth/presentation/auth_controller.dart';
 import '../../test/data/mcq_repository_impl.dart';
 import '../../test/domain/mcq_question.dart';
 import '../data/home_repository_impl.dart';
+import '../domain/daily_plan_generator.dart';
 import '../domain/home_dashboard_models.dart';
 import '../domain/home_repository.dart';
 import '../domain/streak_service.dart';
@@ -108,11 +109,15 @@ class HomeController extends StateNotifier<AsyncValue<HomeDashboardData>> {
         );
       }
 
+      final visibleLessons = LessonPathBuilder.hidePriorDayCompleted(
+        lessons,
+        DailyPlanGenerator.formatDateKey(todayIst),
+      );
       final plan = await homeRepo.fetchOrCreateDailyPlan(
         uid: uid,
         date: todayIst,
         latestTest: latestTest,
-        lessons: lessons,
+        lessons: visibleLessons,
         challenge: challenge,
         userLevel: userLevel,
         dailyMinutes: dailyMinutes,
@@ -144,7 +149,7 @@ class HomeController extends StateNotifier<AsyncValue<HomeDashboardData>> {
       final dashboardData = HomeDashboardData(
         plan: plan,
         lessons: LessonPathBuilder.buildPath(
-          lessons: lessons,
+          lessons: visibleLessons,
           userLevel: userLevel,
           sectionScores: latestTest?.sectionScores,
         ),
@@ -477,6 +482,8 @@ class HomeController extends StateNotifier<AsyncValue<HomeDashboardData>> {
       final modified = target.copyWith(
         progress: nextProgress,
         status: nextProgress >= 100 ? LessonStatus.completed : LessonStatus.unlocked,
+        completedAt:
+            nextProgress >= 100 ? DateTime.now().toUtc() : target.completedAt,
       );
       updated[idx] = modified;
       await _homeRepo.saveLessonProgress(uid: uid, unit: modified);

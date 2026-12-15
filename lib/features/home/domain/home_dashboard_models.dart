@@ -1,3 +1,4 @@
+import '../../../core/utils/server_clock.dart';
 import '../../test/domain/mcq_question.dart';
 import '../../test/domain/mcq_test_result.dart';
 
@@ -184,6 +185,7 @@ class LessonUnit {
     this.score,
     this.completedAt,
     this.targetLevel = 'All',
+    this.lessonDate,
   });
 
   /// Minimum progress required on unit `i - 1` to unlock unit `i`.
@@ -204,6 +206,7 @@ class LessonUnit {
   final int? score;
   final DateTime? completedAt;
   final String targetLevel;
+  final String? lessonDate;
 
   bool get isCompleted =>
       status == LessonStatus.completed || progress >= 100;
@@ -225,6 +228,7 @@ class LessonUnit {
     int? score,
     DateTime? completedAt,
     String? targetLevel,
+    String? lessonDate,
   }) {
     return LessonUnit(
       id: id ?? this.id,
@@ -237,6 +241,7 @@ class LessonUnit {
       score: score ?? this.score,
       completedAt: completedAt ?? this.completedAt,
       targetLevel: targetLevel ?? this.targetLevel,
+      lessonDate: lessonDate ?? this.lessonDate,
     );
   }
 
@@ -279,6 +284,28 @@ class LessonUnit {
 /// Builds a personalized learning path from the student's placement level and
 /// weakest sections, preserving within-section order and resolving locks.
 abstract final class LessonPathBuilder {
+  /// Removes lessons that were completed on an earlier calendar day (IST)
+  /// so finished lessons stay visible today and disappear on the next day.
+  static List<LessonUnit> hidePriorDayCompleted(
+    List<LessonUnit> lessons,
+    String todayIstKey,
+  ) {
+    return lessons.where((unit) {
+      if (!unit.isCompleted) return true;
+      if (unit.completedAt != null) {
+        final completedIstKey = ServerClock.formatIstDateKey(
+          unit.completedAt!.toUtc(),
+        );
+        return completedIstKey.compareTo(todayIstKey) >= 0;
+      }
+      final dateTag = unit.lessonDate?.trim();
+      if (dateTag != null && dateTag.isNotEmpty) {
+        return dateTag.compareTo(todayIstKey) >= 0;
+      }
+      return true;
+    }).toList(growable: false);
+  }
+
   static List<LessonUnit> buildPath({
     required List<LessonUnit> lessons,
     String? userLevel,

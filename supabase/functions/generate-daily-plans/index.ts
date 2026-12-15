@@ -90,22 +90,25 @@ Deno.serve(async (req) => {
 
     const uncompleted = lessons.filter((l) => !completedIds.has(l.id as string));
     const hasChallenge = Boolean(challenge);
-    const picked = uncompleted.slice(0, hasChallenge ? 3 : 4);
+    const maxLessons =
+      dailyMinutes <= 15 ? (hasChallenge ? 2 : 3) : (dailyMinutes >= 45 ? 4 : (hasChallenge ? 3 : 4));
+    const picked = uncompleted.slice(0, maxLessons);
     if (picked.length === 0 && !hasChallenge) continue;
 
-    const challengeMinutes = hasChallenge ? (dailyMinutes >= 30 ? 5 : 3) : 0;
+    const challengeMinutes = hasChallenge
+      ? (dailyMinutes >= 45 ? 7 : (dailyMinutes >= 30 ? 5 : 3))
+      : 0;
     const lessonBudget = dailyMinutes - challengeMinutes;
-    const perLesson =
-      picked.length > 0 ? Math.max(3, Math.floor(lessonBudget / picked.length)) : 0;
+    const baseMinutes =
+      picked.length > 0 ? Math.floor(lessonBudget / picked.length) : 0;
+    const remainder =
+      picked.length > 0 ? lessonBudget % picked.length : 0;
 
     const tasks = picked.map((l, idx) => ({
       id: `task_${l.id}`,
       section: l.section ?? 'grammar',
       title: l.title ?? 'Lesson',
-      minutes:
-        idx === picked.length - 1
-          ? Math.max(1, lessonBudget - perLesson * (picked.length - 1))
-          : perLesson,
+      minutes: idx < remainder ? baseMinutes + 1 : baseMinutes,
       isCompleted: false,
       lessonUnitId: l.id,
     }));

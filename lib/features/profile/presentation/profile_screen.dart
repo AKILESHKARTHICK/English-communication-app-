@@ -1,9 +1,13 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/firebase/firebase_bootstrap.dart';
 import '../../../core/notifications/notification_permission_dialog.dart';
+import '../../../core/supabase/supabase_bootstrap.dart';
 import '../../auth/domain/auth_user.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../home/presentation/widgets/ad_banner_slot.dart';
@@ -201,7 +205,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 key: const Key('legal_support'),
                 icon: Icons.help_outline_rounded,
                 title: 'Support and feedback',
-                onTap: _showSupportSheet,
+                onTap: () => _showSupportSheet(user),
               ),
             ],
           ),
@@ -431,58 +435,222 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Future<void> _showSupportSheet() {
+  Future<void> _showSupportSheet(SpeakUpUser user) {
+    final feedbackController = TextEditingController();
+    var selectedRating = 5;
+    var selectedCategory = 'General';
+    var isSubmitting = false;
+
     return showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetContext) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Support and feedback',
-                style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.primary,
+        return StatefulBuilder(
+          builder: (sheetContext, setModalState) {
+            final bottomInset = MediaQuery.viewInsetsOf(sheetContext).bottom;
+            return Padding(
+              padding: EdgeInsets.fromLTRB(24, 20, 24, 24 + bottomInset),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Support and feedback',
+                          style: Theme.of(sheetContext)
+                              .textTheme
+                              .titleLarge
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(sheetContext).pop(),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Share feedback or report an issue directly to the SpeakUp admin team.',
+                      style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Text(
+                          'Rating:',
+                          style: Theme.of(sheetContext)
+                              .textTheme
+                              .labelLarge
+                              ?.copyWith(color: AppColors.primary),
+                        ),
+                        const SizedBox(width: 8),
+                        for (var star = 1; star <= 5; star++)
+                          IconButton(
+                            key: Key('feedback_star_$star'),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 34,
+                            ),
+                            onPressed: isSubmitting
+                                ? null
+                                : () => setModalState(() => selectedRating = star),
+                            icon: Icon(
+                              star <= selectedRating
+                                  ? Icons.star_rounded
+                                  : Icons.star_border_rounded,
+                              color: AppColors.highlightOrange,
+                              size: 26,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final cat in const <String>[
+                          'General',
+                          'Lessons',
+                          'AI Assistant',
+                          'Payment',
+                          'Bug',
+                        ])
+                          ChoiceChip(
+                            label: Text(cat),
+                            selected: selectedCategory == cat,
+                            onSelected: isSubmitting
+                                ? null
+                                : (_) =>
+                                    setModalState(() => selectedCategory = cat),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const Key('feedback_message_field'),
+                      controller: feedbackController,
+                      maxLines: 3,
+                      enabled: !isSubmitting,
+                      decoration: const InputDecoration(
+                        hintText: 'Write your feedback or suggestion...',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      key: const Key('submit_feedback_button'),
+                      onPressed: isSubmitting
+                          ? null
+                          : () async {
+                              final msg = feedbackController.text.trim();
+                              if (msg.isEmpty) {
+                                _showSnackBar(
+                                  'Please enter your feedback message.',
+                                  isError: true,
+                                );
+                                return;
+                              }
+                              setModalState(() => isSubmitting = true);
+                              try {
+                                if (SupabaseBootstrap.isInitialized) {
+                                  await SupabaseBootstrap.client
+                                      .from('customer_feedback')
+                                      .insert(<String, dynamic>{
+                                    'uid': user.uid,
+                                    'name': user.name,
+                                    'email_or_phone': user.emailOrPhone,
+                                    'rating': selectedRating,
+                                    'category': selectedCategory,
+                                    'message': msg,
+                                    'status': 'new',
+                                  });
+                                } else if (FirebaseBootstrap.isInitialized) {
+                                  await FirebaseFirestore.instance
+                                      .collection('customerFeedback')
+                                      .add(<String, dynamic>{
+                                    'uid': user.uid,
+                                    'name': user.name,
+                                    'emailOrPhone': user.emailOrPhone,
+                                    'rating': selectedRating,
+                                    'category': selectedCategory,
+                                    'message': msg,
+                                    'status': 'new',
+                                    'createdAt': FieldValue.serverTimestamp(),
+                                  });
+                                }
+                                if (!sheetContext.mounted) return;
+                                Navigator.of(sheetContext).pop();
+                                if (mounted) {
+                                  _showSnackBar(
+                                    'Thank you! Your feedback has been sent to the admin team.',
+                                  );
+                                }
+                              } on PostgrestException catch (e) {
+                                setModalState(() => isSubmitting = false);
+                                if (mounted) {
+                                  _showSnackBar(
+                                    'Could not submit feedback: ${e.message}',
+                                    isError: true,
+                                  );
+                                }
+                              } catch (_) {
+                                setModalState(() => isSubmitting = false);
+                                if (mounted) {
+                                  _showSnackBar(
+                                    'Could not submit feedback right now.',
+                                    isError: true,
+                                  );
+                                }
+                              }
+                            },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.accentTeal,
+                        foregroundColor: AppColors.onAccentTeal,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                      ),
+                      icon: const Icon(Icons.send_rounded, size: 18),
+                      label: Text(isSubmitting ? 'Submitting...' : 'Submit Feedback'),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        Navigator.of(sheetContext).pop();
+                        final uri = Uri(
+                          scheme: 'mailto',
+                          path: 'support@speakup.app',
+                          queryParameters: const {'subject': 'SpeakUp Student Support'},
+                        );
+                        if (await canLaunchUrl(uri)) {
+                          await launchUrl(uri);
+                        } else if (mounted) {
+                          _showSnackBar('Email support@speakup.app for assistance.');
+                        }
+                      },
+                      icon: const Icon(Icons.mail_outline_rounded),
+                      label: const Text('Email support@speakup.app'),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 10),
-              Text(
-                'Need help with subscriptions, audio scoring, or account recovery? Reach out to our student support desk.',
-                style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 18),
-              FilledButton.icon(
-                onPressed: () async {
-                  Navigator.of(sheetContext).pop();
-                  final uri = Uri(
-                    scheme: 'mailto',
-                    path: 'support@speakup.app',
-                    queryParameters: const {'subject': 'SpeakUp Student Support'},
-                  );
-                  if (await canLaunchUrl(uri)) {
-                    await launchUrl(uri);
-                  } else if (mounted) {
-                    _showSnackBar('Email support@speakup.app for assistance.');
-                  }
-                },
-                icon: const Icon(Icons.mail_outline_rounded),
-                label: const Text('Email support@speakup.app'),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
-    );
+    ).whenComplete(feedbackController.dispose);
   }
 
   String _formatTimeOfDay(BuildContext context, int hour, int minute) {

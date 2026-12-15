@@ -1158,10 +1158,7 @@ class SupabaseAuthRepository implements AuthRepository {
 
     final rowMinutes = (row['daily_minutes'] as num?)?.toInt();
     final metaMinutes = (meta['daily_minutes'] as num?)?.toInt();
-    final resolvedMinutes =
-        (rowMinutes == null || (rowMinutes == 15 && metaMinutes != null))
-            ? (metaMinutes ?? 15)
-            : rowMinutes;
+    final resolvedMinutes = rowMinutes ?? metaMinutes ?? 15;
 
     final rowLevel = (row['level'] as String?)?.trim() ?? 'Unplaced';
     final metaLevel = (meta['level'] as String?)?.trim() ?? 'Unplaced';

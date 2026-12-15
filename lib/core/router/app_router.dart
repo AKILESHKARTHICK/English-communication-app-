@@ -21,7 +21,8 @@ import '../../features/test/presentation/test_screen.dart';
 import '../../shared/widgets/main_navigation_shell.dart';
 import '../constants/app_constants.dart';
 
-final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+final GlobalKey<NavigatorState> rootNavigatorKey =
+    GlobalKey<NavigatorState>(debugLabel: 'root');
 
 /// ChangeNotifier bridge triggering GoRouter redirect re-evaluation whenever
 /// [authStateProvider] emits a new auth state.
@@ -54,7 +55,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   );
 
   return GoRouter(
-    navigatorKey: _rootNavigatorKey,
+    navigatorKey: rootNavigatorKey,
     initialLocation: AppRoutes.splash,
     refreshListenable: refreshNotifier,
     redirect: (context, state) {

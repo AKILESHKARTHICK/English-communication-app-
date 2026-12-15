@@ -70,7 +70,10 @@ abstract final class DailyPlanGenerator {
         sectionScores: sectionScores,
       );
       final uncompleted = path.where((u) => !u.isCompleted).toList();
-      final maxLessonSlots = challenge != null ? 3 : 4;
+      final maxLessonSlots = _lessonSlotBudget(
+        dailyMinutes: dailyMinutes,
+        hasChallenge: challenge != null,
+      );
       final pickedLessons = uncompleted.take(maxLessonSlots).toList();
 
       final totalTasks = pickedLessons.length + (challenge != null ? 1 : 0);
@@ -153,6 +156,19 @@ abstract final class DailyPlanGenerator {
     );
   }
 
+  static int _lessonSlotBudget({
+    required int dailyMinutes,
+    required bool hasChallenge,
+  }) {
+    if (dailyMinutes <= 15) {
+      return hasChallenge ? 2 : 3;
+    }
+    if (dailyMinutes >= 45) {
+      return 4;
+    }
+    return hasChallenge ? 3 : 4;
+  }
+
   static List<int> _allocateMinutesWithChallenge({
     required int dailyMinutes,
     required int lessonCount,
@@ -164,7 +180,9 @@ abstract final class DailyPlanGenerator {
     if (lessonCount == 0) {
       return <int>[dailyMinutes];
     }
-    final challengeMinutes = dailyMinutes >= 30 ? 5 : (dailyMinutes >= 15 ? 3 : 2);
+    final challengeMinutes = dailyMinutes >= 45
+        ? 7
+        : (dailyMinutes >= 30 ? 5 : (dailyMinutes >= 15 ? 3 : 2));
     final remaining = (dailyMinutes - challengeMinutes).clamp(lessonCount, dailyMinutes);
     final lessonSlots = _slotsForMinutes(remaining, lessonCount);
     return <int>[...lessonSlots, challengeMinutes];

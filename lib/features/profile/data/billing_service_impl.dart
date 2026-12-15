@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/supabase/supabase_bootstrap.dart';
 import '../domain/billing_models.dart';
+import '../presentation/widgets/razorpay_mobile_checkout_page.dart';
 import 'razorpay_web_bridge_stub.dart'
     if (dart.library.js_interop) 'razorpay_web_bridge_web.dart';
 
@@ -150,14 +151,6 @@ class RazorpayBillingService implements BillingService {
 
   @override
   Future<BillingResult> purchasePlan(PremiumPlan plan) async {
-    if (!kIsWeb) {
-      return const BillingResult(
-        isPremium: false,
-        message:
-            'Razorpay checkout is currently enabled for Web; configure RevenueCat keys for native Play Store / App Store billing.',
-      );
-    }
-
     try {
       final createRes = await _invokeCheckout(<String, dynamic>{
         'action': 'create_order',
@@ -179,16 +172,35 @@ class RazorpayBillingService implements BillingService {
         );
       }
 
-      final checkoutResult = await openRazorpayWebCheckout(
-        keyId: (order['keyId'] ?? '').toString(),
-        orderId: (order['orderId'] ?? '').toString(),
-        amountPaise: (order['amountPaise'] as num?)?.toInt() ?? 0,
-        currency: (order['currency'] ?? 'INR').toString(),
-        name: 'SpeakUp Plus',
-        description: '${plan.durationLabel} (${plan.priceLabel})',
-        customerName: (order['customerName'] ?? 'Student').toString(),
-        customerEmail: (order['customerEmail'] ?? '').toString(),
-      );
+      final keyId = (order['keyId'] ?? '').toString();
+      final orderId = (order['orderId'] ?? '').toString();
+      final amountPaise = (order['amountPaise'] as num?)?.toInt() ?? 0;
+      final currency = (order['currency'] ?? 'INR').toString();
+      final description = '${plan.durationLabel} (${plan.priceLabel})';
+      final customerName = (order['customerName'] ?? 'Student').toString();
+      final customerEmail = (order['customerEmail'] ?? '').toString();
+
+      final checkoutResult = kIsWeb
+          ? await openRazorpayWebCheckout(
+              keyId: keyId,
+              orderId: orderId,
+              amountPaise: amountPaise,
+              currency: currency,
+              name: 'SpeakUp Plus',
+              description: description,
+              customerName: customerName,
+              customerEmail: customerEmail,
+            )
+          : await openRazorpayMobileCheckout(
+              keyId: keyId,
+              orderId: orderId,
+              amountPaise: amountPaise,
+              currency: currency,
+              name: 'SpeakUp Plus',
+              description: description,
+              customerName: customerName,
+              customerEmail: customerEmail,
+            );
 
       final verifyRes = await _invokeCheckout(<String, dynamic>{
         'action': 'verify_payment',
