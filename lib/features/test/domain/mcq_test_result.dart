@@ -38,6 +38,7 @@ class McqTestResult {
     required this.testId,
     required this.title,
     required this.isPlacementTest,
+    this.testType,
     required this.totalEarnedMarks,
     required this.totalPossibleMarks,
     required this.level,
@@ -49,6 +50,11 @@ class McqTestResult {
   final String testId;
   final String title;
   final bool isPlacementTest;
+  final String? testType;
+
+  /// Canonical persistence type (`'placement'`, `'daily_test'`, or `'quiz'`).
+  String get effectiveTestType =>
+      testType ?? (isPlacementTest ? 'placement' : 'quiz');
   final int totalEarnedMarks;
   final int totalPossibleMarks;
   final String level;
@@ -72,7 +78,7 @@ class McqTestResult {
       'uid': uid,
       'testId': testId,
       'title': title,
-      'testType': isPlacementTest ? 'placement' : 'quiz',
+      'testType': effectiveTestType,
       'score': totalEarnedMarks,
       'totalMarks': totalPossibleMarks,
       'level': level,
@@ -89,6 +95,11 @@ class McqTestResult {
           .map(
             (a) => <String, dynamic>{
               'questionId': a.question.id,
+              'section': a.question.section.key,
+              'question': a.question.question,
+              'options': a.question.options,
+              'explanation': a.question.explanation,
+              'marks': a.question.marks,
               'selectedIndex': a.selectedIndex,
               'correctIndex': a.question.correctIndex,
               'isCorrect': a.isCorrect,

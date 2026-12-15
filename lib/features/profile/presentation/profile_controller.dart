@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/errors/app_error_classifier.dart';
 import '../../../core/firebase/firebase_bootstrap.dart';
+import '../../../core/network/connectivity_service.dart';
 import '../../../core/notifications/notification_models.dart';
 import '../../../core/notifications/notification_permission_dialog.dart';
 import '../../../core/supabase/supabase_bootstrap.dart';
@@ -96,11 +98,13 @@ class ProfileController extends StateNotifier<ProfileUiState> {
     required ProfilePhotoService photoService,
     NotificationService? notificationService,
     HomeDashboardData? Function()? readHomeDashboard,
+    NetworkStatusService? networkStatusService,
   }) : _authController = authController,
        _billingService = billingService,
        _photoService = photoService,
        _notificationService = notificationService,
        _readHomeDashboard = readHomeDashboard,
+       _networkStatusService = networkStatusService,
        super(const ProfileUiState());
 
   final AuthController _authController;
@@ -108,6 +112,7 @@ class ProfileController extends StateNotifier<ProfileUiState> {
   final ProfilePhotoService _photoService;
   final NotificationService? _notificationService;
   final HomeDashboardData? Function()? _readHomeDashboard;
+  final NetworkStatusService? _networkStatusService;
   String? _initializedUid;
 
   void clearMessages() {
@@ -146,11 +151,17 @@ class ProfileController extends StateNotifier<ProfileUiState> {
           user.copyWith(isPremium: active),
         );
       }
-    } catch (_) {
+    } catch (e, st) {
+      final classified = await AppErrorClassifier.classifyWithConnectivity(
+        e,
+        networkStatus: _networkStatusService,
+        context: 'ProfileController.loadPlansAndEntitlement',
+        stackTrace: st,
+      );
       if (!mounted) return;
       state = state.copyWith(
         isLoadingPlans: false,
-        plansError: 'Could not load subscription plans. Check connection and retry.',
+        plansError: classified.userMessage,
       );
     }
   }
@@ -286,9 +297,9 @@ class ProfileController extends StateNotifier<ProfileUiState> {
     try {
       await _billingService.initialize(userId: user.uid);
       final result = await _billingService.purchasePlan(plan);
-      if (result.isPremium != user.isPremium) {
+      if (result.isPremium && !user.isPremium) {
         await _authController.updateUserProfile(
-          user.copyWith(isPremium: result.isPremium),
+          user.copyWith(isPremium: true),
         );
       }
       if (!mounted) return;
@@ -314,9 +325,9 @@ class ProfileController extends StateNotifier<ProfileUiState> {
     try {
       await _billingService.initialize(userId: user.uid);
       final result = await _billingService.restorePurchases();
-      if (result.isPremium != user.isPremium) {
+      if (result.isPremium && !user.isPremium) {
         await _authController.updateUserProfile(
-          user.copyWith(isPremium: result.isPremium),
+          user.copyWith(isPremium: true),
         );
       }
       if (!mounted) return;
@@ -390,5 +401,6 @@ final profileControllerProvider =
     photoService: ref.watch(profilePhotoServiceProvider),
     notificationService: ref.watch(notificationServiceProvider),
     readHomeDashboard: () => ref.read(homeDashboardProvider).valueOrNull,
+    networkStatusService: ref.watch(networkStatusServiceProvider),
   );
 });

@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/errors/app_error_classifier.dart';
+import '../../../core/network/connectivity_service.dart';
 import '../../../core/supabase/supabase_bootstrap.dart';
 import '../domain/ai_chat_models.dart';
 import '../domain/ai_chat_repository.dart';
@@ -14,6 +18,18 @@ String _utcDateKey(DateTime now) {
   final m = utc.month.toString().padLeft(2, '0');
   final d = utc.day.toString().padLeft(2, '0');
   return '$y-$m-$d';
+}
+
+Map<String, dynamic>? _decodeJsonObject(Object? raw) {
+  if (raw is Map<String, dynamic>) return raw;
+  if (raw is Map) return Map<String, dynamic>.from(raw);
+  if (raw is String && raw.trim().isNotEmpty) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+  }
+  return null;
 }
 
 const Duration _aiRequestTimeout = Duration(seconds: 20);
@@ -30,15 +46,26 @@ List<Map<String, String>> _compactRecentHistory(List<AiChatMessage> history) {
 }
 
 bool _isNetworkOrTimeoutError(Object error) {
-  if (error is TimeoutException) return true;
-  final lower = error.toString().toLowerCase();
-  return lower.contains('socketexception') ||
-      lower.contains('clientexception') ||
-      lower.contains('failed host lookup') ||
-      lower.contains('network is unreachable') ||
-      lower.contains('connection refused') ||
-      lower.contains('timed out') ||
-      lower.contains('xmlhttprequest');
+  return AppErrorClassifier.isTransportException(error);
+}
+
+void _debugLogAiError(String source, Object error, [StackTrace? stackTrace]) {
+  if (!kDebugMode) return;
+  debugPrint('[AiAssistant][$source] type=${error.runtimeType} error=$error');
+  if (error is FirebaseFunctionsException) {
+    debugPrint(
+      '[AiAssistant][$source] firebaseCode=${error.code} '
+      'message=${error.message} details=${error.details}',
+    );
+  } else if (error is FunctionException) {
+    debugPrint(
+      '[AiAssistant][$source] status=${error.status} '
+      'reason=${error.reasonPhrase} details=${error.details}',
+    );
+  }
+  if (stackTrace != null) {
+    debugPrint('[AiAssistant][$source] stack:\n$stackTrace');
+  }
 }
 
 /// Runs [operation] with a 20-second timeout and 1 automatic retry for
@@ -57,10 +84,39 @@ Future<T> _executeWithTimeoutAndSingleRetry<T>(
 
 /// Production repository calling the Supabase Edge Function `ai-assistant`.
 class SupabaseAiChatRepository implements AiChatRepository {
-  SupabaseAiChatRepository({SupabaseClient? client})
-      : _client = client ?? SupabaseBootstrap.client;
+  SupabaseAiChatRepository({
+    SupabaseClient? client,
+    NetworkStatusService? networkStatus,
+  })  : _client = client ?? SupabaseBootstrap.client,
+        _networkStatus = networkStatus ?? LiveNetworkStatusService();
 
   final SupabaseClient _client;
+  final NetworkStatusService _networkStatus;
+
+  Future<bool> _hasServerPremium(String uid) async {
+    if (uid.isEmpty || uid == 'guest') return false;
+    try {
+      final profile = await _client
+          .from('profiles')
+          .select('is_premium')
+          .eq('id', uid)
+          .maybeSingle();
+      if (profile?['is_premium'] == true) return true;
+    } on PostgrestException catch (_) {}
+
+    try {
+      final paid = await _client
+          .from('payment_orders')
+          .select('id')
+          .eq('uid', uid)
+          .eq('status', 'paid')
+          .limit(1)
+          .maybeSingle();
+      return paid != null;
+    } on PostgrestException catch (_) {
+      return false;
+    }
+  }
 
   @override
   Future<int> fetchRemainingFreeMessages({
@@ -68,18 +124,27 @@ class SupabaseAiChatRepository implements AiChatRepository {
     required bool isPremium,
   }) async {
     if (isPremium) return -1;
-    if (uid.isEmpty) return AiChatRepository.freeDailyLimit;
+    if (uid.isEmpty || uid == 'guest') return AiChatRepository.freeDailyLimit;
+
+    if (await _hasServerPremium(uid)) {
+      return -1;
+    }
 
     final dateKey = _utcDateKey(DateTime.now());
-    final row = await _client
-        .from('ai_usage')
-        .select('count')
-        .eq('uid', uid)
-        .eq('date', dateKey)
-        .maybeSingle();
-    final used = (row?['count'] as num?)?.toInt() ?? 0;
-    return (AiChatRepository.freeDailyLimit - used)
-        .clamp(0, AiChatRepository.freeDailyLimit);
+    try {
+      final row = await _client
+          .from('ai_usage')
+          .select('count')
+          .eq('uid', uid)
+          .eq('date', dateKey)
+          .maybeSingle();
+      final used = (row?['count'] as num?)?.toInt() ?? 0;
+      return (AiChatRepository.freeDailyLimit - used)
+          .clamp(0, AiChatRepository.freeDailyLimit);
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST205') return AiChatRepository.freeDailyLimit;
+      rethrow;
+    }
   }
 
   @override
@@ -153,20 +218,23 @@ class SupabaseAiChatRepository implements AiChatRepository {
         },
       );
 
-      final data = response.data;
-      if (data is! Map) {
+      final map = _decodeJsonObject(response.data);
+      if (map == null) {
         throw const AiChatException(
           'Received an unexpected response from the AI server. Please try again.',
         );
       }
-      final map = Map<String, dynamic>.from(data);
       if (map['error'] != null) {
         final code = map['code']?.toString() ?? '';
         final isLimit = code == 'limit-reached' || code == 'resource-exhausted';
+        final isMissingKey =
+            code == 'missing-api-key' || code == 'upstream-auth-error';
         throw AiChatException(
-          map['error'].toString(),
+          isMissingKey
+              ? 'AI Assistant is not configured on the server yet.'
+              : map['error'].toString(),
           isLimitReached: isLimit,
-          isRetryable: !isLimit,
+          isRetryable: !isLimit && !isMissingKey,
         );
       }
 
@@ -188,6 +256,11 @@ class SupabaseAiChatRepository implements AiChatRepository {
         shouldRetry: (error) {
           if (error is AiChatException) return false;
           if (error is FunctionException) {
+            final detailsMap = _decodeJsonObject(error.details);
+            final code = detailsMap?['code']?.toString() ?? '';
+            if (code == 'missing-api-key' || code == 'upstream-auth-error') {
+              return false;
+            }
             return error.status >= 500 || error.status == 0;
           }
           return _isNetworkOrTimeoutError(error);
@@ -195,33 +268,40 @@ class SupabaseAiChatRepository implements AiChatRepository {
       );
     } on AiChatException {
       rethrow;
-    } on TimeoutException {
-      throw const AiChatException(
-        'The request timed out after 20 seconds. Please check your connection and tap Retry.',
-      );
-    } on FunctionException catch (e) {
-      final details = e.details;
-      if (e.status == 0 ||
-          (details != null && _isNetworkOrTimeoutError(details)) ||
-          _isNetworkOrTimeoutError(e)) {
+    } on TimeoutException catch (e, st) {
+      _debugLogAiError('Supabase.timeout', e, st);
+      final isOnline = await _networkStatus.hasInternetConnection();
+      if (!isOnline) {
+        throw const AiChatException(AppErrorClassifier.offlineRetryMessage);
+      }
+      throw const AiChatException('The assistant is busy, try again');
+    } on FunctionException catch (e, st) {
+      _debugLogAiError('Supabase.function', e, st);
+      final detailsMap = _decodeJsonObject(e.details);
+      final isOnline = await _networkStatus.hasInternetConnection();
+      if (!isOnline &&
+          (e.status == 0 ||
+              (e.details != null && _isNetworkOrTimeoutError(e.details!)) ||
+              _isNetworkOrTimeoutError(e))) {
+        throw const AiChatException(AppErrorClassifier.offlineRetryMessage);
+      }
+      final code = detailsMap?['code']?.toString() ?? '';
+      if (code == 'missing-api-key' || code == 'upstream-auth-error') {
         throw const AiChatException(
-          'No internet connection. Connect to the internet and tap Retry.',
+          'AI Assistant is not configured on the server yet.',
+          isRetryable: false,
         );
       }
-      final code =
-          details is Map ? (details['code']?.toString() ?? '') : '';
       final isLimit = e.status == 429 &&
           (code == 'limit-reached' || code == 'resource-exhausted');
       if (isLimit) {
-        final msg = details is Map && details['error'] != null
-            ? details['error'].toString()
-            : 'Daily limit reached (3/3 free messages). Upgrade to SpeakUp Plus for unlimited chats.';
+        final msg = detailsMap?['error'] != null
+            ? detailsMap!['error'].toString()
+            : 'Daily limit reached (5/5 free messages). Pay for SpeakUp Plus to unlock unlimited chats.';
         throw AiChatException(msg, isLimitReached: true, isRetryable: false);
       }
-      if (e.status == 429) {
-        throw const AiChatException(
-          'AI service is busy right now. Please wait a moment and tap Retry.',
-        );
+      if (e.status == 429 || e.status == 503 || e.status == 504) {
+        throw const AiChatException('The assistant is busy, try again');
       }
       if (e.status == 401 || e.status == 403) {
         throw const AiChatException(
@@ -229,28 +309,18 @@ class SupabaseAiChatRepository implements AiChatRepository {
           isRetryable: false,
         );
       }
-      if (e.status == 404) {
-        throw const AiChatException(
-          'AI Assistant function is not deployed yet on Supabase.',
-          isRetryable: false,
-        );
-      }
-      final rawReason = e.reasonPhrase?.trim();
-      final serverMessage = details is Map && details['error'] != null
-          ? details['error'].toString()
-          : (rawReason != null && rawReason.isNotEmpty
-              ? rawReason
-              : 'AI server error (${e.status}). Please tap Retry.');
-      throw AiChatException(serverMessage);
-    } catch (e) {
-      if (_isNetworkOrTimeoutError(e)) {
-        throw const AiChatException(
-          'No internet connection. Connect to the internet and tap Retry.',
-        );
-      }
-      throw const AiChatException(
-        'Could not reach the AI Assistant right now. Please tap Retry.',
+      throw const AiChatException('Assistant is not available right now');
+    } catch (e, st) {
+      final classified = await AppErrorClassifier.classifyWithConnectivity(
+        e,
+        networkStatus: _networkStatus,
+        context: 'SupabaseAiChatRepository.sendMessage',
+        stackTrace: st,
       );
+      if (classified.isOffline) {
+        throw const AiChatException(AppErrorClassifier.offlineRetryMessage);
+      }
+      throw const AiChatException('Assistant is not available right now');
     }
   }
 }
@@ -261,12 +331,15 @@ class FirebaseAiChatRepository implements AiChatRepository {
   FirebaseAiChatRepository({
     FirebaseFunctions? functions,
     FirebaseFirestore? firestore,
+    NetworkStatusService? networkStatus,
   })  : _functions =
             functions ?? FirebaseFunctions.instanceFor(region: 'us-central1'),
-        _firestore = firestore ?? FirebaseFirestore.instance;
+        _firestore = firestore ?? FirebaseFirestore.instance,
+        _networkStatus = networkStatus ?? LiveNetworkStatusService();
 
   final FirebaseFunctions _functions;
   final FirebaseFirestore _firestore;
+  final NetworkStatusService _networkStatus;
 
   @override
   Future<int> fetchRemainingFreeMessages({
@@ -326,6 +399,46 @@ class FirebaseAiChatRepository implements AiChatRepository {
         );
   }
 
+  @visibleForTesting
+  static AiChatException mapFirebaseFunctionsError({
+    required String code,
+    String? message,
+    Object? details,
+    required bool isOnline,
+  }) {
+    if (code == 'resource-exhausted') {
+      final isUpstreamRate =
+          details is Map && details['code'] == 'upstream-rate-limit';
+      if (isUpstreamRate) {
+        return const AiChatException('The assistant is busy, try again');
+      }
+      return AiChatException(
+        message ??
+            'Daily limit reached: you have used all 5 free AI messages today. Pay for SpeakUp Plus for unlimited access.',
+        isLimitReached: true,
+        isRetryable: false,
+      );
+    }
+    if (code == 'unauthenticated') {
+      return const AiChatException(
+        'Please sign in again to chat with the AI Assistant.',
+        isRetryable: false,
+      );
+    }
+    if (code == 'unavailable' || code == 'deadline-exceeded') {
+      if (!isOnline) {
+        return const AiChatException(AppErrorClassifier.offlineRetryMessage);
+      }
+      return const AiChatException('The assistant is busy, try again');
+    }
+    if (code == 'not-found' ||
+        code == 'internal' ||
+        code == 'failed-precondition') {
+      return const AiChatException('Assistant is not available right now');
+    }
+    return const AiChatException('Assistant is not available right now');
+  }
+
   @override
   Future<AiAssistantReply> sendMessage({
     required String uid,
@@ -374,54 +487,36 @@ class FirebaseAiChatRepository implements AiChatRepository {
           return _isNetworkOrTimeoutError(error);
         },
       );
-    } on TimeoutException {
-      throw const AiChatException(
-        'Request timed out after 20 seconds. Check your connection and tap Retry.',
+    } on TimeoutException catch (e, st) {
+      _debugLogAiError('Firebase.timeout', e, st);
+      final isOnline = await _networkStatus.hasInternetConnection();
+      if (!isOnline) {
+        throw const AiChatException(AppErrorClassifier.offlineRetryMessage);
+      }
+      throw const AiChatException('The assistant is busy, try again');
+    } on FirebaseFunctionsException catch (e, st) {
+      _debugLogAiError('Firebase.functions', e, st);
+      final isOnline =
+          (e.code == 'unavailable' || e.code == 'deadline-exceeded')
+              ? await _networkStatus.hasInternetConnection()
+              : true;
+      throw mapFirebaseFunctionsError(
+        code: e.code,
+        message: e.message,
+        details: e.details,
+        isOnline: isOnline,
       );
-    } on FirebaseFunctionsException catch (e) {
-      if (e.code == 'resource-exhausted') {
-        final isUpstreamRate =
-            e.details is Map && e.details['code'] == 'upstream-rate-limit';
-        if (isUpstreamRate) {
-          throw const AiChatException(
-            'AI service is busy right now. Please wait a moment and tap Retry.',
-          );
-        }
-        throw AiChatException(
-          e.message ??
-              'Daily limit reached: you have used all 3 free AI messages today. Upgrade for unlimited access.',
-          isLimitReached: true,
-          isRetryable: false,
-        );
-      }
-      if (e.code == 'unauthenticated') {
-        throw const AiChatException(
-          'Please sign in to chat with the AI Assistant.',
-          isRetryable: false,
-        );
-      }
-      if (e.code == 'deadline-exceeded') {
-        throw const AiChatException(
-          'Request timed out after 20 seconds. Please tap Retry.',
-        );
-      }
-      if (e.code == 'unavailable') {
-        throw const AiChatException(
-          'No internet connection or service unavailable. Please tap Retry.',
-        );
-      }
-      throw AiChatException(
-        e.message ?? 'AI Assistant server error. Please tap Retry.',
+    } catch (e, st) {
+      final classified = await AppErrorClassifier.classifyWithConnectivity(
+        e,
+        networkStatus: _networkStatus,
+        context: 'FirebaseAiChatRepository.sendMessage',
+        stackTrace: st,
       );
-    } catch (e) {
-      if (_isNetworkOrTimeoutError(e)) {
-        throw const AiChatException(
-          'No internet connection. Connect to the internet and tap Retry.',
-        );
+      if (classified.isOffline) {
+        throw const AiChatException(AppErrorClassifier.offlineRetryMessage);
       }
-      throw const AiChatException(
-        'Could not reach AI Assistant. Check your connection and tap Retry.',
-      );
+      throw const AiChatException('Assistant is not available right now');
     }
   }
 }

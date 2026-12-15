@@ -7,6 +7,8 @@ import '../../../core/constants/app_constants.dart';
 import '../domain/mcq_scorer.dart';
 import '../domain/mcq_test_result.dart';
 
+enum _AnswerFilter { all, wrong, correct, timedOut }
+
 /// Stitch-matched Test Result screen showing score out of 50 (or total),
 /// level badge, section-wise marks, expandable answer explanations, and CTA.
 class TestResultScreen extends StatefulWidget {
@@ -33,6 +35,7 @@ class _TestResultScreenState extends State<TestResultScreen> {
   static const List<String> _letters = ['A', 'B', 'C', 'D'];
   bool _showReview = true;
   bool _isFinishing = false;
+  _AnswerFilter _filter = _AnswerFilter.all;
 
   Future<void> _handlePrimaryTap() async {
     if (_isFinishing) return;
@@ -72,13 +75,16 @@ class _TestResultScreenState extends State<TestResultScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Test results',
-                        style: textTheme.headlineSmall?.copyWith(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w600,
+                      Expanded(
+                        child: Text(
+                          'Test results',
+                          style: textTheme.headlineSmall?.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       _LevelBadge(level: result.level),
                     ],
                   ),
@@ -208,7 +214,7 @@ class _TestResultScreenState extends State<TestResultScreen> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  // Answer Key + Review Answers Toggle
+                  // Answer Key + Detailed Answer Analysis
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -236,17 +242,59 @@ class _TestResultScreenState extends State<TestResultScreen> {
                       ),
                     ],
                   ),
-                  if (_showReview) ...[
+                  if (result.attempts.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    for (var i = 0; i < result.attempts.length; i++) ...[
-                      _AnswerReviewCard(
-                        index: i,
-                        attempt: result.attempts[i],
-                        letters: _letters,
-                      ),
-                      if (i < result.attempts.length - 1)
-                        const SizedBox(height: 12),
-                    ],
+                    _AnswerAnalysisSummary(
+                      result: result,
+                      selectedFilter: _filter,
+                      onFilterChanged: (next) =>
+                          setState(() => _filter = next),
+                    ),
+                  ],
+                  if (_showReview) ...[
+                    const SizedBox(height: 12),
+                    Builder(
+                      builder: (context) {
+                        final indexed = <(int, QuestionAttempt)>[
+                          for (var i = 0; i < result.attempts.length; i++)
+                            (i, result.attempts[i]),
+                        ].where((entry) {
+                          final a = entry.$2;
+                          return switch (_filter) {
+                            _AnswerFilter.all => true,
+                            _AnswerFilter.wrong => !a.isCorrect,
+                            _AnswerFilter.correct => a.isCorrect,
+                            _AnswerFilter.timedOut =>
+                              a.timedOut && a.selectedIndex == null,
+                          };
+                        }).toList();
+
+                        if (indexed.isEmpty) {
+                          return _ElevatedCard(
+                            child: Text(
+                              'No questions match this filter.',
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          );
+                        }
+
+                        return Column(
+                          children: [
+                            for (var k = 0; k < indexed.length; k++) ...[
+                              _AnswerReviewCard(
+                                index: indexed[k].$1,
+                                attempt: indexed[k].$2,
+                                letters: _letters,
+                              ),
+                              if (k < indexed.length - 1)
+                                const SizedBox(height: 12),
+                            ],
+                          ],
+                        );
+                      },
+                    ),
                   ],
                   const SizedBox(height: 24),
                   if (failedPassGate && widget.onRetry != null) ...[
@@ -417,7 +465,7 @@ class _AnswerReviewCard extends StatelessWidget {
           Row(
             children: [
               Text(
-                'Question ${index + 1}',
+                'Question ${index + 1} • ${q.section.label}',
                 style: textTheme.labelMedium?.copyWith(
                   color: AppColors.textSecondary,
                   fontWeight: FontWeight.w600,
@@ -535,4 +583,139 @@ class _ScoreRingPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _ScoreRingPainter oldDelegate) =>
       oldDelegate.progress != progress;
+}
+
+class _AnswerAnalysisSummary extends StatelessWidget {
+  const _AnswerAnalysisSummary({
+    required this.result,
+    required this.selectedFilter,
+    required this.onFilterChanged,
+  });
+
+  final McqTestResult result;
+  final _AnswerFilter selectedFilter;
+  final ValueChanged<_AnswerFilter> onFilterChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final total = result.attempts.length;
+    final correctCount = result.attempts.where((a) => a.isCorrect).length;
+    final wrongCount = result.attempts.where((a) => !a.isCorrect).length;
+    final timedOutCount = result.attempts
+        .where((a) => a.timedOut && a.selectedIndex == null)
+        .length;
+
+    final rankedSections = result.sectionScores
+        .where((s) => s.totalMarks > 0)
+        .toList()
+      ..sort((a, b) =>
+          (a.earnedMarks / a.totalMarks).compareTo(b.earnedMarks / b.totalMarks));
+    final weakest = rankedSections.isNotEmpty ? rankedSections.first : null;
+    final strongest = rankedSections.isNotEmpty ? rankedSections.last : null;
+
+    return _ElevatedCard(
+      child: Column(
+        key: const Key('answer_analysis_summary'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _StatPill(
+                label: 'Correct $correctCount',
+                bg: AppColors.successContainer,
+                fg: AppColors.onSuccessContainer,
+              ),
+              const SizedBox(width: 8),
+              _StatPill(
+                label: 'Wrong $wrongCount',
+                bg: AppColors.errorContainer,
+                fg: AppColors.onErrorContainer,
+              ),
+              if (timedOutCount > 0) ...[
+                const SizedBox(width: 8),
+                _StatPill(
+                  label: 'Timed out $timedOutCount',
+                  bg: AppColors.orangeContainer,
+                  fg: AppColors.onOrangeContainer,
+                ),
+              ],
+            ],
+          ),
+          if (weakest != null && strongest != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Weakest: ${weakest.section.label} (${((weakest.earnedMarks / weakest.totalMarks) * 100).round()}%) • Strongest: ${strongest.section.label} (${((strongest.earnedMarks / strongest.totalMarks) * 100).round()}%)',
+              style: textTheme.bodySmall?.copyWith(
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ChoiceChip(
+                key: const Key('filter_answers_all'),
+                label: Text('All ($total)'),
+                selected: selectedFilter == _AnswerFilter.all,
+                onSelected: (_) => onFilterChanged(_AnswerFilter.all),
+              ),
+              ChoiceChip(
+                key: const Key('filter_answers_wrong'),
+                label: Text('Wrong ($wrongCount)'),
+                selected: selectedFilter == _AnswerFilter.wrong,
+                onSelected: (_) => onFilterChanged(_AnswerFilter.wrong),
+              ),
+              ChoiceChip(
+                key: const Key('filter_answers_correct'),
+                label: Text('Correct ($correctCount)'),
+                selected: selectedFilter == _AnswerFilter.correct,
+                onSelected: (_) => onFilterChanged(_AnswerFilter.correct),
+              ),
+              if (timedOutCount > 0)
+                ChoiceChip(
+                  key: const Key('filter_answers_timed_out'),
+                  label: Text('Timed out ($timedOutCount)'),
+                  selected: selectedFilter == _AnswerFilter.timedOut,
+                  onSelected: (_) => onFilterChanged(_AnswerFilter.timedOut),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatPill extends StatelessWidget {
+  const _StatPill({
+    required this.label,
+    required this.bg,
+    required this.fg,
+  });
+
+  final String label;
+  final Color bg;
+  final Color fg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: fg,
+              fontWeight: FontWeight.w700,
+            ),
+      ),
+    );
+  }
 }

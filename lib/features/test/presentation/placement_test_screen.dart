@@ -4,8 +4,34 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../data/mcq_repository_impl.dart';
+import '../domain/mcq_question.dart';
 import '../domain/mcq_repository.dart';
 import 'mcq_test_screen.dart';
+
+/// Restores exact saved question order when resuming a placement draft.
+List<McqQuestion> restoreDraftQuestionOrder(
+  List<McqQuestion> loaded,
+  PlacementDraft? draft,
+) {
+  if (draft == null || draft.questionIds.isEmpty) return loaded;
+  final byId = <String, McqQuestion>{
+    for (final q in loaded) q.id: q,
+  };
+  final ordered = <McqQuestion>[];
+  final seen = <String>{};
+  for (final id in draft.questionIds) {
+    final match = byId[id];
+    if (match != null && seen.add(id)) {
+      ordered.add(match);
+    }
+  }
+  for (final q in loaded) {
+    if (seen.add(q.id)) {
+      ordered.add(q);
+    }
+  }
+  return ordered;
+}
 
 /// Full-screen MCQ placement test wrapper for verified students with complete profiles.
 class PlacementTestScreen extends ConsumerWidget {
@@ -29,6 +55,9 @@ class PlacementTestScreen extends ConsumerWidget {
     return questionsAsync.when(
       data: (questions) {
         if (questions.isEmpty) {
+          debugPrint(
+            'Developer hint: Import placement questions via /tools (tools/import_questions.js) and tap Retry.',
+          );
           return Scaffold(
             backgroundColor: AppColors.background,
             body: Center(
@@ -38,13 +67,13 @@ class PlacementTestScreen extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(
-                      Icons.quiz_outlined,
+                      Icons.assignment_outlined,
                       size: 48,
                       color: AppColors.primary,
                     ),
                     const SizedBox(height: 12),
                     const Text(
-                      'No placement questions are available yet. Import your question bank via /tools and tap Retry.',
+                      'Questions are being updated. Please try again later.',
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 16),
@@ -76,9 +105,10 @@ class PlacementTestScreen extends ConsumerWidget {
         }
 
         final draft = draftAsync.valueOrNull;
+        final orderedQuestions = restoreDraftQuestionOrder(questions, draft);
         final uid = session.user.uid;
         return McqTestScreen(
-          questions: questions,
+          questions: orderedQuestions,
           title: 'Placement Test',
           isPlacementTest: true,
           initialIndex: draft?.currentIndex ?? 0,
@@ -91,7 +121,7 @@ class PlacementTestScreen extends ConsumerWidget {
                     currentIndex: index,
                     selectedAnswers: answers,
                     timedOutIndices: timedOut,
-                    questionIds: questions.map((q) => q.id).toList(),
+                    questionIds: orderedQuestions.map((q) => q.id).toList(),
                   ),
                 );
           },
@@ -119,7 +149,7 @@ class PlacementTestScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 const Text(
-                  'Could not load placement questions. Check your connection and try again.',
+                  'Something went wrong. Please try again.',
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),

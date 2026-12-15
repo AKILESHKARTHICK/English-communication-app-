@@ -198,7 +198,21 @@ class _StubMcqRepo implements McqRepository {
   Future<McqTestResult?> fetchLatestTestResult(String uid) async => null;
 
   @override
+  Future<McqTestResult?> fetchLatestPlacementResult(String uid) async => null;
+
+  @override
   Future<PlacementDraft?> loadPlacementDraft(String uid) async => null;
+
+  @override
+  Future<McqTestResult?> fetchDailyTestResult(
+    String uid,
+    DateTime dateIst,
+  ) async =>
+      null;
+
+  @override
+  Future<List<McqQuestion>> loadDailyTestQuestions(DateTime dateIst) async =>
+      const [];
 
   @override
   Future<List<McqQuestion>> loadPlacementQuestions() async => const [];
@@ -635,9 +649,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('No uncompleted lessons are published yet'),
-          findsOneWidget);
-      expect(find.textContaining('No lessons published yet'), findsOneWidget);
+      expect(
+        find.text('Your lessons are being prepared. Check back soon.'),
+        findsNWidgets(2),
+      );
       expect(find.text('No daily challenge scheduled for today.'), findsOneWidget);
       expect(find.text('No scores yet - be the first!'), findsOneWidget);
     });

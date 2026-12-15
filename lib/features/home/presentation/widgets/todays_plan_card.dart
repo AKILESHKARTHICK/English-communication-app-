@@ -47,7 +47,7 @@ class TodaysPlanCard extends StatelessWidget {
               border: Border.all(color: AppColors.border),
             ),
             child: Text(
-              'No uncompleted lessons are published yet to build your daily plan. Import lessons (`id, title, section, level, order_index, unlock_threshold`) via /tools to generate your personalized plan.',
+              'Your lessons are being prepared. Check back soon.',
               style: textTheme.bodyMedium?.copyWith(
                 color: AppColors.textSecondary,
               ),

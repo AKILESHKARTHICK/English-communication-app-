@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:speakup/core/network/connectivity_service.dart';
 import 'package:speakup/core/utils/server_clock.dart';
 import 'package:speakup/features/auth/data/supabase_auth_repository.dart';
 import 'package:speakup/features/auth/domain/auth_repository.dart';
@@ -12,6 +13,14 @@ import 'package:speakup/features/speaking/data/ai_chat_repository_impl.dart';
 import 'package:speakup/features/speaking/domain/ai_chat_models.dart';
 import 'package:speakup/features/test/domain/mcq_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+class _OfflineNetworkStatus implements NetworkStatusService {
+  @override
+  Future<bool> hasInternetConnection() async => false;
+
+  @override
+  Stream<bool> watchConnectivity() => const Stream<bool>.empty();
+}
 
 /// End-to-end integration tests against the real Supabase backend (using
 /// `.env` credentials) plus real OS-level TCP socket failure verification.
@@ -150,7 +159,10 @@ void main() {
           'http://127.0.0.1:$unusedPort',
           'unreachable-key',
         );
-        final aiRepo = SupabaseAiChatRepository(client: unreachableClient);
+        final aiRepo = SupabaseAiChatRepository(
+          client: unreachableClient,
+          networkStatus: _OfflineNetworkStatus(),
+        );
 
         await expectLater(
           () => aiRepo.sendMessage(
@@ -234,7 +246,8 @@ void main() {
                   );
               createdUid = match['id'] as String;
               await confirmUserEmailViaAdmin(createdUid);
-            } else if (e.code == 'too-many-requests') {
+            } else if (e.code == 'too-many-requests' ||
+                e.code == 'over-email-send-rate-limit') {
               hitPublicEmailRateLimit = true;
               createdUid = await createConfirmedUserViaAdmin(
                 email: testEmail,

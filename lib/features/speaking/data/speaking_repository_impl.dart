@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/firebase/firebase_bootstrap.dart';
 import '../../../core/supabase/supabase_bootstrap.dart';
+import '../../../core/utils/server_clock.dart';
 import '../domain/speaking_repository.dart';
 import '../domain/speaking_topic.dart';
 
@@ -26,17 +27,46 @@ class SpeakingRepositoryImpl implements SpeakingRepository {
     _ensureBackendConfigured();
 
     if (SupabaseBootstrap.isInitialized) {
-      final List<dynamic> rows;
+      final client = SupabaseBootstrap.client;
+      final todayKey = ServerClock.formatIstDateKey(DateTime.now().toUtc());
+      List<dynamic> rows;
       try {
-        rows = await SupabaseBootstrap.client
+        rows = await client
             .from('speaking_topics')
             .select()
             .order('order_index', ascending: true);
+        final hasTodayTopics = rows.any(
+          (row) =>
+              (row['topic_date']?.toString() ?? '') == todayKey &&
+              row['locale'] != null,
+        );
+        if (!hasTodayTopics) {
+          try {
+            await client.rpc<dynamic>('generate_daily_speakup_content');
+            rows = await client
+                .from('speaking_topics')
+                .select()
+                .order('order_index', ascending: true);
+          } on PostgrestException catch (_) {
+            // SQL generator function not installed yet; return existing topics cleanly.
+          }
+        }
       } on PostgrestException catch (e) {
         if (e.code == 'PGRST205') return const <SpeakingTopic>[];
         rethrow;
       }
-      return rows
+      final mutable = List<Map<String, dynamic>>.from(
+        rows.map((r) => Map<String, dynamic>.from(r as Map)),
+      )..sort((a, b) {
+          final da = (a['topic_date'] ?? '').toString();
+          final db = (b['topic_date'] ?? '').toString();
+          final byDate = db.compareTo(da);
+          if (byDate != 0) return byDate;
+          final oa = (a['order_index'] as num?)?.toInt() ?? 0;
+          final ob = (b['order_index'] as num?)?.toInt() ?? 0;
+          return oa.compareTo(ob);
+        });
+      return mutable
           .map(
             (row) => SpeakingTopic(
               id: (row['id'] ?? '').toString(),
@@ -46,6 +76,7 @@ class SpeakingRepositoryImpl implements SpeakingRepository {
                   (row['estimated_minutes'] as num?)?.toInt() ?? 2,
               targetSeconds: (row['target_seconds'] as num?)?.toInt() ?? 90,
               referenceSentence: row['reference_sentence'] as String?,
+              locale: (row['locale'] as String?) ?? 'All',
             ),
           )
           .toList(growable: false);
@@ -64,6 +95,7 @@ class SpeakingRepositoryImpl implements SpeakingRepository {
           estimatedMinutes: (d['estimatedMinutes'] as num?)?.toInt() ?? 2,
           targetSeconds: (d['targetSeconds'] as num?)?.toInt() ?? 90,
           referenceSentence: d['referenceSentence'] as String?,
+          locale: (d['locale'] as String?) ?? 'All',
         );
       }).toList(growable: false);
     }

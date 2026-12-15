@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/errors/app_error_classifier.dart';
 import '../../../core/firebase/firebase_bootstrap.dart';
+import '../../../core/network/connectivity_service.dart';
 import '../../../core/supabase/supabase_bootstrap.dart';
 import '../../auth/domain/auth_user.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -13,11 +15,12 @@ import '../domain/ai_chat_repository.dart';
 import 'speaking_controller.dart';
 
 final aiChatRepositoryProvider = Provider<AiChatRepository>((ref) {
+  final networkStatus = ref.read(networkStatusServiceProvider);
   if (SupabaseBootstrap.isInitialized) {
-    return SupabaseAiChatRepository();
+    return SupabaseAiChatRepository(networkStatus: networkStatus);
   }
   if (FirebaseBootstrap.isInitialized) {
-    return FirebaseAiChatRepository();
+    return FirebaseAiChatRepository(networkStatus: networkStatus);
   }
   throw StateError('No AI Assistant backend is configured.');
 });
@@ -114,7 +117,7 @@ class AiChatController extends StateNotifier<AiChatUiState> {
     state = state.copyWith(isLoadingHistory: true);
     final user = _user ?? _ref.read(authStateProvider).valueOrNull?.user;
     final uid = user?.uid ?? '';
-    final isPremium = user?.isPremium ?? false;
+    var isPremium = user?.isPremium ?? false;
     var remaining = isPremium ? -1 : AiChatRepository.freeDailyLimit;
     var loadedMessages = const <AiChatMessage>[];
     String? initError;
@@ -125,6 +128,10 @@ class AiChatController extends StateNotifier<AiChatUiState> {
           uid: uid,
           isPremium: isPremium,
         );
+        if (remaining < 0) {
+          isPremium = true;
+          remaining = -1;
+        }
       } catch (_) {
         // Non-fatal if offline when opening chat.
       }
@@ -145,6 +152,7 @@ class AiChatController extends StateNotifier<AiChatUiState> {
       remainingFreeMessages: remaining,
       limitReached: !isPremium && remaining <= 0,
       errorMessage: initError,
+      clearError: initError == null,
       messages: loadedMessages.isNotEmpty
           ? loadedMessages
           : <AiChatMessage>[_welcomeMessage()],
@@ -182,11 +190,48 @@ class AiChatController extends StateNotifier<AiChatUiState> {
     final trimmed = text.trim();
     if (trimmed.isEmpty || state.isSending) return;
 
+    final user = _user ?? _ref.read(authStateProvider).valueOrNull?.user;
+    if (user?.isPremium == true && !state.isPremium) {
+      state = state.copyWith(
+        isPremium: true,
+        remainingFreeMessages: -1,
+        limitReached: false,
+        clearError: true,
+      );
+    }
+
+    if (!state.isPremium && state.remainingFreeMessages <= 0) {
+      final uid = user?.uid ?? '';
+      if (uid.isNotEmpty && uid != 'guest') {
+        try {
+          final liveRemaining = await _repo.fetchRemainingFreeMessages(
+            uid: uid,
+            isPremium: false,
+          );
+          if (!mounted) return;
+          if (liveRemaining < 0) {
+            state = state.copyWith(
+              isPremium: true,
+              remainingFreeMessages: -1,
+              limitReached: false,
+              clearError: true,
+            );
+          } else if (liveRemaining > 0) {
+            state = state.copyWith(
+              remainingFreeMessages: liveRemaining,
+              limitReached: false,
+              clearError: true,
+            );
+          }
+        } catch (_) {}
+      }
+    }
+
     if (!state.isPremium && state.remainingFreeMessages <= 0) {
       state = state.copyWith(
         limitReached: true,
         errorMessage:
-            'Daily limit reached (3/3 free messages). Upgrade to SpeakUp Plus for unlimited chats.',
+            'Daily limit reached (5/5 free messages). Please upgrade and pay for SpeakUp Plus for unlimited chats.',
       );
       return;
     }
@@ -265,12 +310,14 @@ class AiChatController extends StateNotifier<AiChatUiState> {
       }
 
       if (!mounted) return;
+      final isNowPremium =
+          reply.isPremium || reply.remainingFreeMessages < 0;
       state = state.copyWith(
         isSending: false,
         messages: <AiChatMessage>[...state.messages, aiMsg],
-        remainingFreeMessages: reply.remainingFreeMessages,
-        isPremium: reply.isPremium,
-        limitReached: !reply.isPremium && reply.remainingFreeMessages <= 0,
+        remainingFreeMessages: isNowPremium ? -1 : reply.remainingFreeMessages,
+        isPremium: isNowPremium,
+        limitReached: !isNowPremium && reply.remainingFreeMessages <= 0,
       );
     } on AiChatException catch (e) {
       if (!mounted) return;
@@ -295,9 +342,15 @@ class AiChatController extends StateNotifier<AiChatUiState> {
         messages: updated,
         errorMessage: e.message,
       );
-    } catch (_) {
+    } catch (e, st) {
+      final classified = await AppErrorClassifier.classifyWithConnectivity(
+        e,
+        networkStatus: _ref.read(networkStatusServiceProvider),
+        context: 'AiChatController._dispatchMessage',
+        stackTrace: st,
+      );
       if (!mounted) return;
-      const msg = 'Something went wrong. Please tap Retry.';
+      final msg = classified.userMessage;
       final updated = state.messages
           .map(
             (m) => m.id == userMsg.id

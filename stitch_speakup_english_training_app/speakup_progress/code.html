@@ -3,9 +3,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SpeakUp — Progress</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
-globalThis.tailwind = globalThis.tailwind || {};
-globalThis.tailwind.config = {
+  <script id="tailwind-config">
+// @ts-nocheck
+const tw = window['tailwind'] || (window['tailwind'] = {});
+tw.config = {
   darkMode: 'class',
   theme: {
     extend: {
@@ -102,7 +103,6 @@ globalThis.tailwind.config = {
     },
   },
 };
-if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 </script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Poppins:wght@500;600;700&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
@@ -118,6 +118,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       direction: ltr;
       vertical-align: middle;
     }
+    .icon-filled {
+      font-variation-settings: 'FILL' 1;
+    }
   </style>
 </head>
 <body class="bg-light-background text-light-on-background antialiased">
@@ -130,10 +133,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <!-- COMPONENT: tabs-horizontal -->
       <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
         <div role="tablist" aria-label="Time range" class="inline-flex p-gutter-xs rounded-md bg-light-surface-variant gap-gutter-xs">
-          <button role="tab" id="tab-week" aria-selected="true" tabindex="0" class="px-gutter-md py-gutter-xs rounded-sm bg-light-surface text-primary shadow-sm font-headline text-label-md">
+          <button type="button" role="tab" id="tab-week" aria-selected="true" tabindex="0" class="px-gutter-md py-gutter-xs rounded-sm bg-light-surface text-primary shadow-sm font-headline text-label-md">
             <span data-design-text-token="label-md">Week</span>
           </button>
-          <button role="tab" id="tab-month" aria-selected="false" tabindex="-1" class="px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-primary font-headline text-label-md">
+          <button type="button" role="tab" id="tab-month" aria-selected="false" tabindex="-1" class="px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-primary font-headline text-label-md">
             <span data-design-text-token="label-md">Month</span>
           </button>
         </div>
@@ -348,7 +351,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <!-- Earned Badges Row -->
           <div class="pt-gutter-sm border-t border-light-outline-variant flex items-center gap-gutter-md">
             <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-orange-container text-on-orange-container font-label text-label-md">
-              <span class="material-symbols-outlined text-body-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">local_fire_department</span>
+              <span class="material-symbols-outlined text-body-lg icon-filled" aria-hidden="true">local_fire_department</span>
               <span data-design-text-token="label-md">7-day</span>
             </span>
 
@@ -376,7 +379,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <footer>
             <!-- COMPONENT: button-primary -->
             <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-md rounded-md bg-primary text-on-primary font-headline text-label-lg shadow-sm hover:opacity-95 active:scale-95 transition-transform duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
-              <span class="material-symbols-outlined text-title-md text-highlight-orange" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">workspace_premium</span>
+              <span class="material-symbols-outlined text-title-md text-highlight-orange icon-filled" aria-hidden="true">workspace_premium</span>
               <span data-design-text-token="label-lg">Download PDF report</span>
             </button>
           </footer>
@@ -390,27 +393,27 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <!-- COMPONENT: tabs-with-icon -->
       <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon">
         <div role="tablist" aria-label="Primary destinations" class="grid grid-cols-5 px-gutter-xs py-gutter-sm">
-          <button role="tab" id="nav-home" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+          <button type="button" role="tab" id="nav-home" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
             <span class="material-symbols-outlined text-headline-md" aria-hidden="true">home</span>
             <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
           </button>
 
-          <button role="tab" id="nav-speaking" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+          <button type="button" role="tab" id="nav-speaking" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
             <span class="material-symbols-outlined text-headline-md" aria-hidden="true">mic</span>
             <span class="font-label text-label-sm" data-design-text-token="label-sm">Speaking</span>
           </button>
 
-          <button role="tab" id="nav-test" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+          <button type="button" role="tab" id="nav-test" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
             <span class="material-symbols-outlined text-headline-md" aria-hidden="true">quiz</span>
             <span class="font-label text-label-sm" data-design-text-token="label-sm">Test</span>
           </button>
 
-          <button role="tab" id="nav-progress" aria-selected="true" tabindex="0" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-teal-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
-            <span class="material-symbols-outlined text-headline-md text-accent-teal" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">bar_chart</span>
+          <button type="button" role="tab" id="nav-progress" aria-selected="true" tabindex="0" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-teal-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+            <span class="material-symbols-outlined text-headline-md text-accent-teal icon-filled" aria-hidden="true">bar_chart</span>
             <span class="font-label text-label-sm" data-design-text-token="label-sm">Progress</span>
           </button>
 
-          <button role="tab" id="nav-profile" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
+          <button type="button" role="tab" id="nav-profile" aria-selected="false" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-light-on-surface-variant hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-teal">
             <span class="material-symbols-outlined text-headline-md" aria-hidden="true">person</span>
             <span class="font-label text-label-sm" data-design-text-token="label-sm">Profile</span>
           </button>

@@ -12,7 +12,7 @@ const claudeModelConfig = defineString("CLAUDE_MODEL", {
   default: "claude-3-5-haiku-latest",
 });
 
-const FREE_DAILY_LIMIT = 3;
+const FREE_DAILY_LIMIT = 5;
 const AI_REQUEST_TIMEOUT_MS = 20000;
 
 function utcDateKey() {
@@ -78,7 +78,7 @@ function parseClaudeJson(rawText) {
  *
  * - Verifies Firebase Auth UID.
  * - Reads `isPremium` from Firestore `users/{uid}`.
- * - Enforces a strict 3-message daily quota for free users in `users/{uid}/aiUsage/{YYYY-MM-DD}`.
+ * - Enforces a strict 5-message daily quota for free users in `users/{uid}/aiUsage/{YYYY-MM-DD}`.
  * - Calls the Anthropic Claude API using `ANTHROPIC_API_KEY` stored in Firebase Secrets.
  */
 exports.aiAssistant = onCall(
@@ -145,7 +145,7 @@ exports.aiAssistant = onCall(
       if (currentCount >= FREE_DAILY_LIMIT) {
         throw new HttpsError(
           "resource-exhausted",
-          "Daily limit reached: you have used all 3 free AI messages today. Upgrade to SpeakUp Plus for unlimited messages.",
+          "Daily limit reached: you have used all 5 free AI messages today. Pay for SpeakUp Plus for unlimited messages.",
           { code: "limit-reached" },
         );
       }
@@ -503,6 +503,217 @@ exports.submitPronounceScore = onCall(
     });
 
     return resultPayload;
+  },
+);
+
+/**
+ * Generates daily lessons, speaking topics, daily challenge, and ensures
+ * premiumPlans exist in Firestore at 00:00 Asia/Kolkata using Claude AI when
+ * ANTHROPIC_API_KEY is available, with deterministic curriculum rotation fallback.
+ */
+exports.generateDailyContentAtMidnight = onSchedule(
+  {
+    schedule: "0 0 * * *",
+    timeZone: "Asia/Kolkata",
+    region: "us-central1",
+    secrets: [anthropicApiKey],
+  },
+  async () => {
+    const nowUtc = new Date();
+    const ist = new Date(nowUtc.getTime() + 5.5 * 60 * 60 * 1000);
+    const dateKey = ist.toISOString().slice(0, 10);
+    const compactDate = dateKey.replace(/-/g, "");
+    const epochDays = Math.floor(
+      (Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) -
+        Date.UTC(2026, 0, 1)) /
+        86400000,
+    );
+    const dayIdx = ((epochDays % 7) + 7) % 7;
+    const baseOrder = Math.max(0, epochDays) * 10;
+
+    // Ensure premiumPlans collection is populated.
+    const plansBatch = db.batch();
+    const plans = [
+      {
+        id: "monthly",
+        productId: "speakup_plus_1m",
+        durationLabel: "1 month",
+        priceLabel: "Rs 49",
+        priceInr: 49,
+        badgeLabel: null,
+        orderIndex: 1,
+        isActive: true,
+      },
+      {
+        id: "quarterly",
+        productId: "speakup_plus_3m",
+        durationLabel: "3 months",
+        priceLabel: "Rs 99",
+        priceInr: 99,
+        badgeLabel: "Popular",
+        orderIndex: 2,
+        isActive: true,
+      },
+      {
+        id: "yearly",
+        productId: "speakup_plus_12m",
+        durationLabel: "12 months",
+        priceLabel: "Rs 150",
+        priceInr: 150,
+        badgeLabel: "Best value",
+        orderIndex: 3,
+        isActive: true,
+      },
+    ];
+    for (const p of plans) {
+      plansBatch.set(db.collection("premiumPlans").doc(p.id), p, { merge: true });
+    }
+    await plansBatch.commit();
+
+    const fallbackLessons = [
+      { section: "pronunciation", title: "Word Stress & Vowel Clarity", level: "All" },
+      { section: "speaking", title: "60-Second Self Introduction", level: "All" },
+      { section: "grammar", title: "Present Simple vs Continuous", level: "All" },
+      { section: "vocabulary", title: "Everyday Office Phrasal Verbs", level: "All" },
+      { section: "listening", title: "Catching Key Details in Dialogue", level: "All" },
+    ];
+    const rotatedTopics = [
+      {
+        level: "Beginner",
+        title: "Introduce yourself, your studies or work, and one daily habit.",
+        referenceSentence: "Hello everyone, practicing English daily builds real speaking confidence.",
+        estimatedMinutes: 2,
+        targetSeconds: 60,
+      },
+      {
+        level: "Intermediate",
+        title: "Explain a recent project or challenge and how you solved it.",
+        referenceSentence: "Clear step by step communication helped our team finish ahead of schedule.",
+        estimatedMinutes: 3,
+        targetSeconds: 90,
+      },
+      {
+        level: "Advanced",
+        title: "Defend a design or workflow trade-off with clear reasoning.",
+        referenceSentence: "Although the simpler option shipped faster, our benchmarks favored reliability.",
+        estimatedMinutes: 3,
+        targetSeconds: 90,
+      },
+      {
+        level: "Expert",
+        title: "Deliver a concise executive summary balancing cost, risk, and impact.",
+        referenceSentence: "Investing early in automation lowers long term operational risk for teams.",
+        estimatedMinutes: 4,
+        targetSeconds: 120,
+      },
+    ];
+
+    let lessonsPayload = fallbackLessons.map((l, idx) => ({
+      id: `lesson_${compactDate}_${idx + 1}`,
+      title: `${dateKey}: ${l.title}`,
+      section: l.section,
+      level: l.level,
+      orderIndex: baseOrder + idx + 1,
+      unlockThreshold: 50,
+      lessonDate: dateKey,
+    }));
+    let topicsPayload = rotatedTopics.map((t, idx) => ({
+      id: `topic_${compactDate}_${idx + 1}`,
+      title: t.title,
+      level: t.level,
+      estimatedMinutes: t.estimatedMinutes,
+      targetSeconds: t.targetSeconds,
+      referenceSentence: t.referenceSentence,
+      topicDate: dateKey,
+      orderIndex: idx + 1,
+    }));
+    let challengePayload = {
+      id: dateKey,
+      prompt: `Day ${dayIdx + 1}: Speak for 60 seconds cleanly without saying "um" or "uh".`,
+      instruction: "Pause briefly at punctuation to sound natural and confident.",
+    };
+
+    const apiKey = anthropicApiKey.value();
+    if (apiKey) {
+      try {
+        const res = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: {
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            model: claudeModelConfig.value() || "claude-3-5-haiku-latest",
+            max_tokens: 1400,
+            temperature: 0.7,
+            messages: [
+              {
+                role: "user",
+                content: `Generate JSON for ${dateKey}: {"lessons":5,"speakingTopics":4,"challenge":{"prompt","instruction"}} covering sections pronunciation, speaking, grammar, vocabulary, listening and levels Beginner, Intermediate, Advanced, Expert.`,
+              },
+            ],
+          }),
+        });
+        if (res.ok) {
+          const body = await res.json();
+          const txt = (body.content || [])
+            .filter((b) => b.type === "text")
+            .map((b) => b.text)
+            .join("\n")
+            .replace(/^```json\s*/i, "")
+            .replace(/```\s*$/i, "")
+            .trim();
+          const parsed = JSON.parse(txt);
+          if (Array.isArray(parsed.lessons) && parsed.lessons.length >= 5) {
+            lessonsPayload = parsed.lessons.slice(0, 5).map((l, idx) => ({
+              id: `lesson_${compactDate}_${idx + 1}`,
+              title: String(l.title || "Daily Practice"),
+              section: String(l.section || "grammar"),
+              level: String(l.level || "All"),
+              orderIndex: baseOrder + idx + 1,
+              unlockThreshold: 50,
+              lessonDate: dateKey,
+            }));
+          }
+          if (Array.isArray(parsed.speakingTopics) && parsed.speakingTopics.length >= 4) {
+            topicsPayload = parsed.speakingTopics.slice(0, 4).map((t, idx) => ({
+              id: `topic_${compactDate}_${idx + 1}`,
+              title: String(t.title || "Practice speaking clearly."),
+              level: String(t.level || "Intermediate"),
+              estimatedMinutes: Number(t.estimatedMinutes || t.estimated_minutes || 2),
+              targetSeconds: Number(t.targetSeconds || t.target_seconds || 90),
+              referenceSentence: String(t.referenceSentence || t.reference_sentence || ""),
+              topicDate: dateKey,
+              orderIndex: idx + 1,
+            }));
+          }
+          if (parsed.challenge && parsed.challenge.prompt) {
+            challengePayload = {
+              id: dateKey,
+              prompt: String(parsed.challenge.prompt),
+              instruction: String(parsed.challenge.instruction || ""),
+            };
+          }
+        }
+      } catch (_) {
+        // Fallback payload stays active so midnight job always succeeds.
+      }
+    }
+
+    const contentBatch = db.batch();
+    for (const lesson of lessonsPayload) {
+      contentBatch.set(db.collection("lessons").doc(lesson.id), lesson, { merge: true });
+    }
+    for (const topic of topicsPayload) {
+      contentBatch.set(db.collection("speakingTopics").doc(topic.id), topic, { merge: true });
+    }
+    contentBatch.set(
+      db.collection("dailyChallenges").doc(challengePayload.id),
+      challengePayload,
+      { merge: true },
+    );
+    await contentBatch.commit();
   },
 );
 

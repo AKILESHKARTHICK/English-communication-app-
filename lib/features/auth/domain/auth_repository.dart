@@ -39,6 +39,21 @@ abstract class AuthRepository {
   /// Resends the signup email verification link to [email].
   Future<void> resendVerificationEmail(String email);
 
+  /// Verifies signup or email OTP [code] sent to [email] and starts a session.
+  Future<AuthSession> verifyEmailOtp({
+    required String email,
+    required String code,
+  });
+
+  /// Sends a 1-time login code / magic link to [email] for passwordless login.
+  Future<void> sendLoginOtp(String email);
+
+  /// Verifies the 6-digit login OTP [code] sent to [email] and signs the user in.
+  Future<AuthSession> verifyLoginOtp({
+    required String email,
+    required String code,
+  });
+
   /// Re-checks verification status for an authenticated or pending user.
   Future<AuthSession?> refreshVerificationStatus({
     String? email,

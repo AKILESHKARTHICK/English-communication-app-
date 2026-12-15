@@ -205,6 +205,14 @@ Deno.serve(async (req) => {
       })
       .eq("id", uid);
 
+    await admin
+      .from("registered")
+      .update({
+        is_premium: true,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("uid", uid);
+
     return jsonResponse({
       isPremium: true,
       activeProductId: orderRow.product_id,

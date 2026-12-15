@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:speakup/features/auth/domain/auth_user.dart';
 import 'package:speakup/features/auth/presentation/auth_controller.dart';
+import 'package:speakup/features/speaking/data/ai_chat_repository_impl.dart';
 import 'package:speakup/features/speaking/data/speech_services.dart';
 import 'package:speakup/features/speaking/domain/ai_chat_models.dart';
 import 'package:speakup/features/speaking/domain/ai_chat_repository.dart';
@@ -68,7 +71,7 @@ class _TestAiChatRepository implements AiChatRepository {
 
     if (!isPremium && initialRemaining <= 0) {
       throw const AiChatException(
-        'Daily limit reached (3/3 free messages). Upgrade to SpeakUp Plus for unlimited chats.',
+        'Daily limit reached (5/5 free messages). Pay for SpeakUp Plus to unlock unlimited chats.',
         isLimitReached: true,
         isRetryable: false,
       );
@@ -174,7 +177,7 @@ void main() {
 
   group('AiAssistantChatSheet UI, Retry, Quota, Premium & Voice tests', () {
     testWidgets(
-        'loads history, recovers via Retry after failure, enforces 3-message free limit with Upgrade CTA, and supports voice input',
+        'loads history, recovers via Retry after failure, enforces 5-message free limit with Pay & Upgrade CTA, and supports voice input',
         (tester) async {
       final repo = _TestAiChatRepository(
         initialRemaining: 1,
@@ -237,16 +240,72 @@ void main() {
       expect(find.text('0 free messages left today - '), findsOneWidget);
       expect(repo.savedMessages.length, 2);
 
-      // Next message hits daily free limit -> Upgrade button appears.
+      // Next message hits daily free limit -> Pay & Upgrade dialog + banner CTA appear.
       await tester.enterText(
           find.byKey(const Key('ai_chat_text_field')), 'Another sentence');
       await tester.tap(find.byKey(const Key('ai_chat_send_button')));
       await tester.pumpAndSettle();
 
+      expect(find.byKey(const Key('ai_dialog_pay_upgrade_button')), findsOneWidget);
+      expect(find.text('Go to Premium & Pay'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('ai_limit_upgrade_button')), findsOneWidget);
     });
 
-    testWidgets('premium user sees Unlimited messages badge and can send past 3',
+    testWidgets('allows 5 free AI messages per day and asks to pay premium on the 6th',
+        (tester) async {
+      final repo = _TestAiChatRepository();
+      final session = AuthSession(
+        user: _makeUser(isPremium: false),
+        isNewUser: false,
+        isEmailVerified: true,
+        hasProfile: true,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStateProvider.overrideWith((ref) => Stream.value(session)),
+            aiChatRepositoryProvider.overrideWithValue(repo),
+            micPermissionServiceProvider
+                .overrideWithValue(_FakeMicPermissionService()),
+            speechRecognizerClientProvider
+                .overrideWithValue(_FakeSpeechRecognizer()),
+          ],
+          child: const MaterialApp(home: Scaffold(body: AiAssistantChatSheet())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('5 free messages left today - '), findsOneWidget);
+
+      for (var i = 1; i <= 5; i++) {
+        await tester.enterText(
+          find.byKey(const Key('ai_chat_text_field')),
+          'Practice sentence $i',
+        );
+        await tester.tap(find.byKey(const Key('ai_chat_send_button')));
+        await tester.pumpAndSettle();
+      }
+
+      expect(repo.callsMade, 5);
+      expect(find.text('0 free messages left today - '), findsOneWidget);
+
+      // Trying a 6th message triggers the premium payment prompt immediately.
+      await tester.enterText(
+        find.byKey(const Key('ai_chat_text_field')),
+        'Sixth message should ask to pay',
+      );
+      await tester.tap(find.byKey(const Key('ai_chat_send_button')));
+      await tester.pumpAndSettle();
+
+      expect(repo.callsMade, 5);
+      expect(find.byKey(const Key('ai_dialog_pay_upgrade_button')), findsOneWidget);
+      expect(find.text('Go to Premium & Pay'), findsOneWidget);
+    });
+
+    testWidgets('premium user sees Unlimited messages badge and can send past 5',
         (tester) async {
       final repo = _TestAiChatRepository(initialRemaining: 0);
       final session = AuthSession(
@@ -280,6 +339,72 @@ void main() {
 
       expect(find.text('"I went to school yesterday."'), findsOneWidget);
       expect(repo.callsMade, 1);
+    });
+
+    testWidgets(
+        'upgrading to premium after hitting 5-message limit unlocks unlimited AI immediately',
+        (tester) async {
+      final repo = _TestAiChatRepository(initialRemaining: 0);
+      final authStream = StreamController<AuthSession?>.broadcast();
+      final freeSession = AuthSession(
+        user: _makeUser(isPremium: false),
+        isNewUser: false,
+        isEmailVerified: true,
+        hasProfile: true,
+      );
+      final paidSession = AuthSession(
+        user: _makeUser(isPremium: true),
+        isNewUser: false,
+        isEmailVerified: true,
+        hasProfile: true,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStateProvider.overrideWith((ref) async* {
+              yield freeSession;
+              yield* authStream.stream;
+            }),
+            aiChatRepositoryProvider.overrideWithValue(repo),
+            micPermissionServiceProvider
+                .overrideWithValue(_FakeMicPermissionService()),
+            speechRecognizerClientProvider
+                .overrideWithValue(_FakeSpeechRecognizer()),
+          ],
+          child: const MaterialApp(home: Scaffold(body: AiAssistantChatSheet())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('0 free messages left today - '), findsOneWidget);
+
+      // Simulate completing payment -> session flips to isPremium == true.
+      authStream.add(paidSession);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unlimited messages • SpeakUp Plus'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('ai_chat_text_field')),
+        'Yesterday I go to school.',
+      );
+      await tester.tap(find.byKey(const Key('ai_chat_send_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('"I went to school yesterday."'), findsOneWidget);
+      expect(repo.callsMade, 1);
+      await authStream.close();
+    });
+  });
+
+  group('FirebaseAiChatRepository error mapping checks', () {
+    test('maps resource-exhausted to quota limit dialog state', () {
+      final err = FirebaseAiChatRepository.mapFirebaseFunctionsError(
+        code: 'resource-exhausted',
+        isOnline: true,
+      );
+      expect(err.isLimitReached, isTrue);
+      expect(err.isRetryable, isFalse);
     });
   });
 }

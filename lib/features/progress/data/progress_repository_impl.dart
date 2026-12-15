@@ -1,7 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/firebase/firebase_bootstrap.dart';
 import '../../../core/supabase/supabase_bootstrap.dart';
+import '../../../core/utils/server_clock.dart';
+import '../../home/domain/daily_plan_generator.dart';
+import '../../test/domain/mcq_question.dart';
 import '../domain/progress_models.dart';
 import '../domain/progress_repository.dart';
 
@@ -93,6 +98,7 @@ class ProgressRepositoryImpl implements ProgressRepository {
         .from('tests')
         .select()
         .eq('uid', uid)
+        .neq('test_type', 'placement_draft')
         .order('created_at', ascending: true)
         .limit(20);
     final attemptsRows = await client
@@ -102,7 +108,45 @@ class ProgressRepositoryImpl implements ProgressRepository {
         .order('created_at', ascending: true)
         .limit(30);
 
-    if (progressRow == null && testsRows.isEmpty && attemptsRows.isEmpty) {
+    var completedLessonsCount = 0;
+    try {
+      final lessonRows = await client
+          .from('user_lesson_progress')
+          .select('status, progress')
+          .eq('uid', uid);
+      for (final row in lessonRows) {
+        final status = (row['status'] as String?) ?? '';
+        final prog = (row['progress'] as num?)?.toInt() ?? 0;
+        if (status == 'completed' || prog >= 100) {
+          completedLessonsCount += 1;
+        }
+      }
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST205') rethrow;
+    }
+
+    final completedPlanDates = <String>{};
+    try {
+      final planRows = await client
+          .from('daily_plans')
+          .select('date, is_completed')
+          .eq('uid', uid)
+          .eq('is_completed', true);
+      for (final row in planRows) {
+        final d = (row['date'] as String?)?.trim() ?? '';
+        if (d.isNotEmpty) {
+          completedPlanDates.add(d);
+        }
+      }
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST205') rethrow;
+    }
+
+    if (progressRow == null &&
+        testsRows.isEmpty &&
+        attemptsRows.isEmpty &&
+        completedLessonsCount == 0 &&
+        completedPlanDates.isEmpty) {
       return _emptyReport(
         studentName: studentName,
         level: level,
@@ -114,12 +158,12 @@ class ProgressRepositoryImpl implements ProgressRepository {
       if (progressRow != null) ...{
         'streak': progressRow['streak'],
         'speakingMinutes': progressRow['speaking_minutes'],
-        'lessonsCompleted': progressRow['lessons_completed'],
       },
     };
     final normalizedTests = testsRows
         .map(
           (row) => <String, dynamic>{
+            'testType': row['test_type'],
             'score': row['score'],
             'totalMarks': row['total_marks'],
             'sectionScores': row['section_scores'],
@@ -146,6 +190,8 @@ class ProgressRepositoryImpl implements ProgressRepository {
       progressMap: normalizedProgress,
       testMaps: normalizedTests,
       attemptMaps: normalizedAttempts,
+      completedLessonsCount: completedLessonsCount,
+      completedPlanDateKeys: completedPlanDates,
     );
   }
 
@@ -158,22 +204,64 @@ class ProgressRepositoryImpl implements ProgressRepository {
     final db = _firestore ?? FirebaseFirestore.instance;
 
     final progressDoc = await db.collection('progress').doc(uid).get();
-    final testsSnap = await db
-        .collection('tests')
-        .where('uid', isEqualTo: uid)
-        .orderBy('createdAt', descending: false)
-        .limit(20)
-        .get();
+    final lessonProgressSnap =
+        await db.collection('progress').doc(uid).collection('lessons').get();
+    var completedLessonsCount = 0;
+    for (final doc in lessonProgressSnap.docs) {
+      final data = doc.data();
+      final status = (data['status'] as String?) ?? '';
+      final prog = (data['progress'] as num?)?.toInt() ?? 0;
+      if (status == 'completed' || prog >= 100) {
+        completedLessonsCount += 1;
+      }
+    }
+
+    // Query without `.orderBy('createdAt')` so no composite Firestore index is required.
+    final testsSnap =
+        await db.collection('tests').where('uid', isEqualTo: uid).get();
+    final sortedTestMaps = testsSnap.docs
+        .map((d) => d.data())
+        .where((d) => d['testType'] != 'placement_draft')
+        .toList()
+      ..sort((a, b) {
+        final da =
+            _parseDate(a['createdAt']) ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final dbDate =
+            _parseDate(b['createdAt']) ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return da.compareTo(dbDate);
+      });
+
     final attemptsSnap = await db
         .collection('speechAttempts')
         .where('uid', isEqualTo: uid)
-        .orderBy('createdAt', descending: false)
-        .limit(30)
         .get();
+    final sortedAttemptMaps = attemptsSnap.docs.map((d) => d.data()).toList()
+      ..sort((a, b) {
+        final da =
+            _parseDate(a['createdAt']) ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final dbDate =
+            _parseDate(b['createdAt']) ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return da.compareTo(dbDate);
+      });
+
+    final plansSnap =
+        await db.collection('dailyPlans').where('uid', isEqualTo: uid).get();
+    final completedPlanDates = <String>{};
+    for (final doc in plansSnap.docs) {
+      final data = doc.data();
+      if (data['isCompleted'] == true) {
+        final rawDate = (data['date'] as String?)?.trim() ?? '';
+        if (rawDate.isNotEmpty) {
+          completedPlanDates.add(rawDate);
+        }
+      }
+    }
 
     if (!progressDoc.exists &&
-        testsSnap.docs.isEmpty &&
-        attemptsSnap.docs.isEmpty) {
+        sortedTestMaps.isEmpty &&
+        sortedAttemptMaps.isEmpty &&
+        completedLessonsCount == 0 &&
+        completedPlanDates.isEmpty) {
       return _emptyReport(
         studentName: studentName,
         level: level,
@@ -186,8 +274,10 @@ class ProgressRepositoryImpl implements ProgressRepository {
       level: level,
       fallbackStreak: fallbackStreak,
       progressMap: progressDoc.data() ?? const <String, dynamic>{},
-      testMaps: testsSnap.docs.map((d) => d.data()).toList(growable: false),
-      attemptMaps: attemptsSnap.docs.map((d) => d.data()).toList(growable: false),
+      testMaps: sortedTestMaps,
+      attemptMaps: sortedAttemptMaps,
+      completedLessonsCount: completedLessonsCount,
+      completedPlanDateKeys: completedPlanDates,
     );
   }
 
@@ -207,20 +297,47 @@ class ProgressRepositoryImpl implements ProgressRepository {
       currentStreakDays: safeStreak,
       skillAreas: const <SkillAreaMetric>[],
       mispronouncedWords: const <String>[],
-      calendarDays: _calendarForStreak(safeStreak),
+      calendarDays: _calendarForCompletedDates(const <String>{}),
       badges: _badgesForStreak(safeStreak),
-      nextWeekFocus:
-          'Complete a speaking exercise or quiz to receive personalized focus recommendations.',
+      nextWeekFocus: 'Complete more practice to get your weekly focus.',
     );
   }
 
-  ProgressReportData _aggregateReportData({
+  @visibleForTesting
+  static ProgressReportData aggregateForTest({
     required String studentName,
     required String level,
     required int fallbackStreak,
     required Map<String, dynamic> progressMap,
     required List<Map<String, dynamic>> testMaps,
     required List<Map<String, dynamic>> attemptMaps,
+    int completedLessonsCount = 0,
+    Set<String> completedPlanDateKeys = const <String>{},
+    DateTime? todayIst,
+  }) {
+    return _aggregateReportData(
+      studentName: studentName,
+      level: level,
+      fallbackStreak: fallbackStreak,
+      progressMap: progressMap,
+      testMaps: testMaps,
+      attemptMaps: attemptMaps,
+      completedLessonsCount: completedLessonsCount,
+      completedPlanDateKeys: completedPlanDateKeys,
+      todayIst: todayIst,
+    );
+  }
+
+  static ProgressReportData _aggregateReportData({
+    required String studentName,
+    required String level,
+    required int fallbackStreak,
+    required Map<String, dynamic> progressMap,
+    required List<Map<String, dynamic>> testMaps,
+    required List<Map<String, dynamic>> attemptMaps,
+    required int completedLessonsCount,
+    required Set<String> completedPlanDateKeys,
+    DateTime? todayIst,
   }) {
     var speakingSeconds = 0;
     final wordFreq = <String, int>{};
@@ -260,29 +377,43 @@ class ProgressRepositoryImpl implements ProgressRepository {
       }
     }
 
-    var listeningSum = 0;
-    var listeningCount = 0;
+    final sectionEarned = <McqSection, int>{};
+    final sectionTotal = <McqSection, int>{};
     final testTrend = <ScoreTrendPoint>[];
     for (var i = 0; i < testMaps.length; i++) {
       final data = testMaps[i];
       final score = (data['score'] as num?)?.toDouble() ?? 0;
       final total = (data['totalMarks'] as num?)?.toDouble() ?? 0;
+      final dt = _parseDate(data['createdAt']);
       if (total > 0) {
         final pct = ((score / total) * 100).roundToDouble();
-        testTrend.add(ScoreTrendPoint(label: 'T${i + 1}', score: pct));
-        final dt = _parseDate(data['createdAt']);
+        final dateLabel = dt != null
+            ? '\n${_monthNames[dt.month - 1]} ${dt.day}'
+            : '';
+        final isPlacement = data['testType'] == 'placement' || i == 0;
+        final isDaily = data['testType'] == 'daily_test';
+        final pointLabel = isPlacement
+            ? 'Placement test$dateLabel'
+            : isDaily
+                ? 'Daily$dateLabel'
+                : 'Quiz $i$dateLabel';
+        testTrend.add(ScoreTrendPoint(label: pointLabel, score: pct));
         if (dt != null) {
           monthlyBuckets.putIfAbsent(dt.month, () => <double>[]).add(pct);
         }
       }
-      final sections = data['sectionScores'] as Map<String, dynamic>?;
-      final listening = sections?['listening'] as Map<String, dynamic>?;
-      if (listening != null) {
-        final earned = (listening['earned'] as num?)?.toDouble() ?? 0;
-        final lTotal = (listening['total'] as num?)?.toDouble() ?? 0;
-        if (lTotal > 0) {
-          listeningSum += ((earned / lTotal) * 100).round();
-          listeningCount += 1;
+      final rawSections = data['sectionScores'];
+      if (rawSections is Map) {
+        for (final sec in McqSection.values) {
+          final entry = rawSections[sec.key];
+          if (entry is Map) {
+            final earned = (entry['earned'] as num?)?.toInt() ?? 0;
+            final sTotal = (entry['total'] as num?)?.toInt() ?? 0;
+            if (sTotal > 0) {
+              sectionEarned[sec] = (sectionEarned[sec] ?? 0) + earned;
+              sectionTotal[sec] = (sectionTotal[sec] ?? 0) + sTotal;
+            }
+          }
         }
       }
     }
@@ -291,43 +422,70 @@ class ProgressRepositoryImpl implements ProgressRepository {
         (progressMap['speakingMinutes'] as num?)?.toInt() ??
             (speakingSeconds > 0 ? (speakingSeconds / 60).ceil() : 0);
 
-    final lessonsCompleted =
-        (progressMap['lessonsCompleted'] as num?)?.toInt() ?? testMaps.length;
+    // Count ONLY completed lesson progress records; placement tests never count.
+    final lessonsCompleted = completedLessonsCount;
 
     final currentStreak = (progressMap['streak'] as num?)?.toInt() ??
         (fallbackStreak < 0 ? 0 : fallbackStreak);
 
-    final skillAreas = <SkillAreaMetric>[
-      if (attemptCount > 0) ...[
-        SkillAreaMetric(
-          label: 'Pronunciation',
-          percent: pronSum ~/ attemptCount,
-        ),
-        SkillAreaMetric(
-          label: 'Fluency',
-          percent: fluencySum ~/ attemptCount,
-        ),
-        SkillAreaMetric(
-          label: 'Grammar',
-          percent: grammarSum ~/ attemptCount,
-        ),
-        SkillAreaMetric(
-          label: 'Vocabulary',
-          percent: vocabSum ~/ attemptCount,
-        ),
-      ],
-      if (listeningCount > 0)
-        SkillAreaMetric(
-          label: 'Listening',
-          percent: listeningSum ~/ listeningCount,
-        ),
+    int? testSectionPercent(McqSection sec) {
+      final total = sectionTotal[sec] ?? 0;
+      if (total <= 0) return null;
+      return (((sectionEarned[sec] ?? 0) / total) * 100).round();
+    }
+
+    int blendMetric(int? placementPct, int? attemptSum) {
+      if (attemptCount > 0 && attemptSum != null) {
+        final attemptAvg = attemptSum ~/ attemptCount;
+        if (placementPct != null) {
+          return ((placementPct + attemptAvg) / 2).round();
+        }
+        return attemptAvg;
+      }
+      return placementPct ?? 0;
+    }
+
+    const displayOrder = <McqSection>[
+      McqSection.pronunciation,
+      McqSection.speaking,
+      McqSection.grammar,
+      McqSection.vocabulary,
+      McqSection.listening,
     ];
+    final skillAreas = <SkillAreaMetric>[];
+    for (final sec in displayOrder) {
+      final testPct = testSectionPercent(sec);
+      final int? attemptSum;
+      switch (sec) {
+        case McqSection.pronunciation:
+          attemptSum = attemptCount > 0 ? pronSum : null;
+        case McqSection.speaking:
+          attemptSum = attemptCount > 0 ? fluencySum : null;
+        case McqSection.grammar:
+          attemptSum = attemptCount > 0 ? grammarSum : null;
+        case McqSection.vocabulary:
+          attemptSum = attemptCount > 0 ? vocabSum : null;
+        case McqSection.listening:
+          attemptSum = null;
+      }
+      if (testPct != null || attemptSum != null) {
+        skillAreas.add(
+          SkillAreaMetric(
+            label: sec.label,
+            percent: blendMetric(testPct, attemptSum),
+          ),
+        );
+      }
+    }
 
     final sortedWords = wordFreq.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final topWords = sortedWords.take(5).map((e) => e.key).toList();
 
-    final weeklyTrend = speechTrend.isNotEmpty ? speechTrend : testTrend;
+    final combinedWeekly = <ScoreTrendPoint>[...testTrend, ...speechTrend];
+    final weeklyTrend = combinedWeekly.length > 8
+        ? combinedWeekly.sublist(combinedWeekly.length - 8)
+        : combinedWeekly;
     final monthlyTrend = monthlyBuckets.entries.map((entry) {
       final avg = entry.value.reduce((a, b) => a + b) / entry.value.length;
       return ScoreTrendPoint(
@@ -346,7 +504,10 @@ class ProgressRepositoryImpl implements ProgressRepository {
       currentStreakDays: currentStreak,
       skillAreas: skillAreas,
       mispronouncedWords: topWords,
-      calendarDays: _calendarForStreak(currentStreak),
+      calendarDays: _calendarForCompletedDates(
+        completedPlanDateKeys,
+        todayIst: todayIst,
+      ),
       badges: _badgesForStreak(currentStreak),
       nextWeekFocus: _buildNextWeekFocus(skillAreas),
     );
@@ -362,13 +523,18 @@ class ProgressRepositoryImpl implements ProgressRepository {
     }
   }
 
-  static List<StreakCalendarDay> _calendarForStreak(int streak) {
-    final activeCount = streak.clamp(0, 14);
-    final inactivePrefix = 14 - activeCount;
+  static List<StreakCalendarDay> _calendarForCompletedDates(
+    Set<String> completedPlanDateKeys, {
+    DateTime? todayIst,
+  }) {
+    final anchor = todayIst ?? ServerClock.toAsiaKolkata(DateTime.now().toUtc());
+    final anchorDay = DateTime(anchor.year, anchor.month, anchor.day);
     return List<StreakCalendarDay>.generate(14, (index) {
+      final day = anchorDay.subtract(Duration(days: 13 - index));
+      final dateKey = DailyPlanGenerator.formatDateKey(day);
       return StreakCalendarDay(
-        dayNumber: index + 1,
-        isActive: index >= inactivePrefix,
+        dayNumber: day.day,
+        isActive: completedPlanDateKeys.contains(dateKey),
         isToday: index == 13,
       );
     });
@@ -383,14 +549,15 @@ class ProgressRepositoryImpl implements ProgressRepository {
 
   static String _buildNextWeekFocus(List<SkillAreaMetric> skills) {
     if (skills.isEmpty) {
-      return 'Complete a speaking exercise or quiz to receive personalized focus recommendations.';
+      return 'Complete more practice to get your weekly focus.';
     }
     final sorted = List<SkillAreaMetric>.from(skills)
       ..sort((a, b) => a.percent.compareTo(b.percent));
-    final weakest = sorted.take(2).map((s) => s.label.toLowerCase()).toList();
-    if (weakest.length >= 2) {
-      return 'Practice ${weakest[0]} drills and 10 minutes of daily ${weakest[1]} to boost your overall score.';
+    final lowest = sorted.first;
+    if (sorted.length >= 2) {
+      final secondLowest = sorted[1];
+      return 'Practice ${lowest.label.toLowerCase()} (${lowest.percent}%) drills first and 10 minutes of daily ${secondLowest.label.toLowerCase()} (${secondLowest.percent}%) to boost your overall score.';
     }
-    return 'Practice ${weakest.first} drills to boost your overall score.';
+    return 'Practice ${lowest.label.toLowerCase()} (${lowest.percent}%) drills to boost your overall score.';
   }
 }

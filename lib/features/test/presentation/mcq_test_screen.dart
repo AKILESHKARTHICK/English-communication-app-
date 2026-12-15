@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/app_utils.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../speaking/domain/speech_recognition_service.dart';
+import '../../speaking/presentation/speaking_controller.dart';
 import '../data/mcq_repository_impl.dart';
 import '../domain/mcq_question.dart';
 import '../domain/mcq_scorer.dart';
@@ -24,6 +27,8 @@ class McqTestScreen extends ConsumerStatefulWidget {
     required this.questions,
     required this.title,
     this.isPlacementTest = false,
+    this.testId,
+    this.testType,
     this.questionDurationSeconds = 30,
     this.passThresholdPercent,
     this.initialIndex = 0,
@@ -43,6 +48,12 @@ class McqTestScreen extends ConsumerStatefulWidget {
 
   /// When true, updates the student's placement level on completion.
   final bool isPlacementTest;
+
+  /// Optional deterministic test ID (e.g. `daily_2026-12-11`).
+  final String? testId;
+
+  /// Optional canonical test type (`placement`, `daily_test`, or `quiz`).
+  final String? testType;
 
   /// Seconds allowed per question before auto-advancing.
   final int questionDurationSeconds;
@@ -83,14 +94,18 @@ class McqTestScreen extends ConsumerStatefulWidget {
 
 class _McqTestScreenState extends ConsumerState<McqTestScreen> {
   static const List<String> _optionLetters = ['A', 'B', 'C', 'D'];
+  static const int _maxListeningReplays = 2;
 
   int _currentIndex = 0;
   final Map<int, int?> _selectedAnswers = <int, int?>{};
   final Set<int> _timedOutIndices = <int>{};
+  final Set<int> _autoPlayedListeningIndices = <int>{};
+  final Map<int, int> _replaysUsedByQuestion = <int, int>{};
 
   late int _secondsRemaining;
   Timer? _countdownTimer;
   bool _isSubmitting = false;
+  bool _hasSubmitted = false;
   McqTestResult? _completedResult;
 
   @override
@@ -105,13 +120,59 @@ class _McqTestScreenState extends ConsumerState<McqTestScreen> {
     _secondsRemaining = widget.questionDurationSeconds;
     if (widget.questions.isNotEmpty) {
       _startQuestionTimer();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _autoPlayListeningIfNeeded();
+        }
+      });
     }
   }
 
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    unawaited(_stopListeningAudio());
     super.dispose();
+  }
+
+  Future<void> _stopListeningAudio() async {
+    try {
+      await ref.read(pronunciationTtsClientProvider).stop();
+    } catch (_) {}
+  }
+
+  Future<void> _speakListeningAudio(String audioText) async {
+    if (audioText.trim().isEmpty) return;
+    try {
+      await ref.read(pronunciationTtsClientProvider).speak(
+            audioText.trim(),
+            locale: SpeechLocaleOption.enIn,
+          );
+    } catch (_) {}
+  }
+
+  void _autoPlayListeningIfNeeded() {
+    if (_completedResult != null || _currentIndex >= widget.questions.length) {
+      return;
+    }
+    final current = widget.questions[_currentIndex];
+    final spoken = (current.audioText ?? '').trim();
+    if (current.section == McqSection.listening &&
+        spoken.isNotEmpty &&
+        _autoPlayedListeningIndices.add(_currentIndex)) {
+      unawaited(_speakListeningAudio(spoken));
+    }
+  }
+
+  void _replayListeningAudio(McqQuestion question) {
+    final spoken = (question.audioText ?? '').trim();
+    if (spoken.isEmpty) return;
+    final used = _replaysUsedByQuestion[_currentIndex] ?? 0;
+    if (used >= _maxListeningReplays) return;
+    setState(() {
+      _replaysUsedByQuestion[_currentIndex] = used + 1;
+    });
+    unawaited(_speakListeningAudio(spoken));
   }
 
   void _startQuestionTimer() {
@@ -163,12 +224,14 @@ class _McqTestScreenState extends ConsumerState<McqTestScreen> {
   }
 
   Future<void> _advanceOrSubmit() async {
+    unawaited(_stopListeningAudio());
     if (_currentIndex < widget.questions.length - 1) {
       setState(() {
         _currentIndex += 1;
       });
       _persistProgressBestEffort();
       _startQuestionTimer();
+      _autoPlayListeningIfNeeded();
       return;
     }
 
@@ -176,8 +239,10 @@ class _McqTestScreenState extends ConsumerState<McqTestScreen> {
   }
 
   Future<void> _submitTest() async {
-    if (_isSubmitting) return;
+    if (_isSubmitting || _hasSubmitted || _completedResult != null) return;
+    _hasSubmitted = true;
     _countdownTimer?.cancel();
+    unawaited(_stopListeningAudio());
     setState(() => _isSubmitting = true);
 
     final result = McqScorer.evaluate(
@@ -186,6 +251,8 @@ class _McqTestScreenState extends ConsumerState<McqTestScreen> {
       timedOutIndices: _timedOutIndices,
       title: widget.title,
       isPlacementTest: widget.isPlacementTest,
+      testId: widget.testId,
+      testType: widget.testType,
     );
 
     final uid = ref.read(authStateProvider).valueOrNull?.user.uid ?? '';
@@ -260,6 +327,7 @@ class _McqTestScreenState extends ConsumerState<McqTestScreen> {
         } catch (_) {}
       }
       if (!mounted) return;
+      unawaited(_stopListeningAudio());
       if (widget.onExit != null) {
         widget.onExit!();
       } else {
@@ -289,12 +357,20 @@ class _McqTestScreenState extends ConsumerState<McqTestScreen> {
             _currentIndex = 0;
             _selectedAnswers.clear();
             _timedOutIndices.clear();
+            _autoPlayedListeningIndices.clear();
+            _replaysUsedByQuestion.clear();
             _completedResult = null;
           });
           _startQuestionTimer();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              _autoPlayListeningIfNeeded();
+            }
+          });
         },
         onPrimaryAction: () async {
           if (widget.isPlacementTest) {
+            final router = GoRouter.maybeOf(context);
             final uid = ref.read(authStateProvider).valueOrNull?.user.uid ?? '';
             await ref
                 .read(authControllerProvider.notifier)
@@ -302,6 +378,11 @@ class _McqTestScreenState extends ConsumerState<McqTestScreen> {
                   uid: uid,
                   level: _completedResult!.level,
                 );
+            ref.invalidate(latestPlacementResultProvider);
+            ref.invalidate(lastPlacementDateProvider);
+            if (mounted) {
+              router?.go(AppRoutes.home);
+            }
           } else if (mounted) {
             Navigator.of(context).maybePop();
           }
@@ -474,8 +555,28 @@ class _McqTestScreenState extends ConsumerState<McqTestScreen> {
                               ],
                             ),
                             const SizedBox(height: 10),
+                            if (question.section == McqSection.listening &&
+                                (question.audioText?.trim().isNotEmpty ??
+                                    false)) ...[
+                              _ListeningAudioCard(
+                                replaysRemaining: (_maxListeningReplays -
+                                        (_replaysUsedByQuestion[_currentIndex] ??
+                                            0))
+                                    .clamp(0, _maxListeningReplays),
+                                maxReplays: _maxListeningReplays,
+                                onPlayReplay: () =>
+                                    _replayListeningAudio(question),
+                              ),
+                              const SizedBox(height: 16),
+                            ],
                             Text(
-                              question.question,
+                              question.section == McqSection.listening &&
+                                      (question.audioText?.trim().isNotEmpty ??
+                                          false) &&
+                                      question.question.trim() ==
+                                          question.audioText!.trim()
+                                  ? 'Listen carefully and choose the best answer.'
+                                  : question.question,
                               key: const Key('mcq_question_text'),
                               style: textTheme.titleLarge?.copyWith(
                                 color: AppColors.primary,
@@ -641,6 +742,89 @@ class _OptionTile extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ListeningAudioCard extends StatelessWidget {
+  const _ListeningAudioCard({
+    required this.replaysRemaining,
+    required this.maxReplays,
+    required this.onPlayReplay,
+  });
+
+  final int replaysRemaining;
+  final int maxReplays;
+  final VoidCallback onPlayReplay;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final canReplay = replaysRemaining > 0;
+
+    return Container(
+      key: const Key('listening_audio_card'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.tealContainer,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: AppColors.accentTeal.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              color: AppColors.accentTeal,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.volume_up_rounded,
+              color: Colors.white,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Listening audio',
+                  style: textTheme.labelLarge?.copyWith(
+                    color: AppColors.onTealContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  canReplay
+                      ? 'Plays automatically ($replaysRemaining/$maxReplays replays left)'
+                      : 'Replay limit reached (0/$maxReplays left)',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.onTealContainer,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton.icon(
+            key: const Key('listening_play_replay_button'),
+            onPressed: canReplay ? onPlayReplay : null,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            ),
+            icon: const Icon(Icons.replay_rounded, size: 18),
+            label: Text(canReplay ? 'Replay ($replaysRemaining)' : 'Maxed'),
+          ),
+        ],
       ),
     );
   }

@@ -186,7 +186,7 @@ class PremiumPlanCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
-                'No subscription plans are configured yet. Seed the "premium_plans" table via /tools to enable checkout.',
+                'No subscription plans are configured yet. Please check back soon.',
                 textAlign: TextAlign.center,
                 style: textTheme.bodySmall?.copyWith(color: Colors.white),
               ),

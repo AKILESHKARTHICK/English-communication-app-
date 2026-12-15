@@ -5,7 +5,7 @@ import 'ai_chat_models.dart';
 /// The client never calls Claude/Gemini directly; production calls go
 /// through the `aiAssistant` Firebase Cloud Function or Supabase Edge Function.
 abstract class AiChatRepository {
-  static const int freeDailyLimit = 3;
+  static const int freeDailyLimit = 5;
   static const int maxPersistedHistoryToLoad = 20;
   static const int maxHistoryMessagesSentToApi = 6;
 

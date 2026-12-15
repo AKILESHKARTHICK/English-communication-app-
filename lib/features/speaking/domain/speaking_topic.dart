@@ -9,6 +9,7 @@ class SpeakingTopic {
     required this.estimatedMinutes,
     this.targetSeconds = 90,
     this.referenceSentence,
+    this.locale = 'All',
   });
 
   final String id;
@@ -19,6 +20,54 @@ class SpeakingTopic {
 
   /// Optional expected sentence when practicing exact read-aloud evaluation.
   final String? referenceSentence;
+
+  /// Target English locale (`en-IN`, `en-US`, `en-GB`, or `All`).
+  final String locale;
+
+  /// Selects and orders topics according to the learner's English placement
+  /// [userLevel] (`Beginner`, `Intermediate`, `Advanced`, `Expert`) and active
+  /// regional English [localeCode] (`en-IN`, `en-US`, `en-GB`).
+  static List<SpeakingTopic> filterForPlacementAndLocale(
+    List<SpeakingTopic> source, {
+    String? userLevel,
+    String? localeCode,
+  }) {
+    if (source.isEmpty) return const <SpeakingTopic>[];
+
+    final normalizedLocale = (localeCode ?? '').trim().toLowerCase();
+    final localeMatched = normalizedLocale.isEmpty
+        ? source
+        : source.where((t) {
+            final tLoc = t.locale.trim().toLowerCase();
+            return tLoc == normalizedLocale || tLoc == 'all' || tLoc.isEmpty;
+          }).toList();
+    final localePool = localeMatched.isNotEmpty ? localeMatched : source;
+
+    final normalizedLevel = (userLevel ?? '').trim().toLowerCase();
+    final hasValidLevel = normalizedLevel.isNotEmpty &&
+        normalizedLevel != 'unplaced' &&
+        normalizedLevel != 'all';
+
+    List<SpeakingTopic> levelPool = localePool;
+    if (hasValidLevel) {
+      final exactLevel = localePool
+          .where((t) => t.level.trim().toLowerCase() == normalizedLevel)
+          .toList();
+      if (exactLevel.isNotEmpty) {
+        levelPool = exactLevel;
+      }
+    }
+
+    final sorted = List<SpeakingTopic>.from(levelPool)
+      ..sort((a, b) {
+        final aExactLocale =
+            a.locale.trim().toLowerCase() == normalizedLocale ? 0 : 1;
+        final bExactLocale =
+            b.locale.trim().toLowerCase() == normalizedLocale ? 0 : 1;
+        return aExactLocale.compareTo(bExactLocale);
+      });
+    return sorted;
+  }
 }
 
 /// Word-level token inside a scored transcript for highlighting errors.

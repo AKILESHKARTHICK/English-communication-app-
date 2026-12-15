@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../core/errors/app_error_classifier.dart';
 import '../../../core/notifications/notification_models.dart';
 import '../../../core/notifications/notification_permission_dialog.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -114,7 +115,7 @@ class HomeScreen extends ConsumerWidget {
                     );
                   }
                 },
-                icon: const Icon(Icons.quiz_rounded),
+                icon: const Icon(Icons.assignment_rounded),
                 label: const Text('Start 5-Question Quiz'),
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.accentTeal,
@@ -201,29 +202,53 @@ class HomeScreen extends ConsumerWidget {
         loading: () => const Center(
           child: CircularProgressIndicator(color: AppColors.accentTeal),
         ),
-        error: (_, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.error_outline_rounded,
-                  size: 40,
-                  color: AppColors.error,
+        error: (err, _) {
+          final message = err is ClassifiedError
+              ? err.userMessage
+              : AppErrorClassifier.genericRetryMessage;
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+            children: [
+              HomeHeader(
+                studentName: user?.name ?? '',
+                level: user?.level ?? 'Unplaced',
+                streak: user?.streak ?? 0,
+                currentHour: now.hour,
+              ),
+              const SizedBox(height: 24),
+              Container(
+                key: const Key('home_dashboard_error_card'),
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppConstants.cardRadius),
+                  border: Border.all(color: AppColors.border),
                 ),
-                const SizedBox(height: 12),
-                const Text('Unable to load your learning dashboard.'),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () =>
-                      ref.read(homeDashboardProvider.notifier).load(),
-                  child: const Text('Retry'),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      size: 40,
+                      color: AppColors.error,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () =>
+                          ref.read(homeDashboardProvider.notifier).load(),
+                      child: const Text('Retry'),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-        ),
+              ),
+            ],
+          );
+        },
         data: (data) => RefreshIndicator(
           color: AppColors.accentTeal,
           onRefresh: () => ref.read(homeDashboardProvider.notifier).load(),

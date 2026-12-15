@@ -47,13 +47,85 @@ drop policy if exists "profiles_delete_own" on public.profiles;
 create policy "profiles_delete_own" on public.profiles
   for delete using (auth.uid() = id);
 
--- Auto-create profile row from auth.users metadata when a user signs up.
+-- 1b. Registered Users Table (visible directory of everyone who registered)
+create table if not exists public.registered (
+  uid uuid primary key references auth.users (id) on delete cascade,
+  name text not null default 'Student',
+  email text not null default '',
+  phone text not null default '',
+  email_or_phone text not null default '',
+  age integer not null default 18,
+  college text not null default '',
+  native_language text not null default 'Other',
+  goal text not null default 'General speaking',
+  daily_minutes integer not null default 15,
+  level text not null default 'Unplaced',
+  is_premium boolean not null default false,
+  auth_provider text not null default 'email',
+  registered_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.registered enable row level security;
+
+drop policy if exists "registered_select_own" on public.registered;
+create policy "registered_select_own" on public.registered
+  for select using (auth.uid() = uid);
+
+drop policy if exists "registered_upsert_own" on public.registered;
+create policy "registered_upsert_own" on public.registered
+  for insert with check (auth.uid() = uid);
+
+drop policy if exists "registered_update_own" on public.registered;
+create policy "registered_update_own" on public.registered
+  for update using (auth.uid() = uid) with check (auth.uid() = uid);
+
+-- 1c. Login Activity Table (records every sign-in)
+create table if not exists public.login (
+  id uuid primary key default gen_random_uuid(),
+  uid uuid not null references auth.users (id) on delete cascade,
+  name text not null default 'Student',
+  email text not null default '',
+  phone text not null default '',
+  email_or_phone text not null default '',
+  login_method text not null default 'password',
+  logged_in_at timestamptz not null default now()
+);
+
+create index if not exists idx_login_uid_time on public.login (uid, logged_in_at desc);
+alter table public.login enable row level security;
+
+drop policy if exists "login_select_own" on public.login;
+create policy "login_select_own" on public.login
+  for select using (auth.uid() = uid);
+
+drop policy if exists "login_insert_own" on public.login;
+create policy "login_insert_own" on public.login
+  for insert with check (auth.uid() = uid);
+
+-- Auto-create profile and registered rows from auth.users metadata when a user signs up.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  v_name text := coalesce(nullif(new.raw_user_meta_data ->> 'name', ''), 'Student');
+  v_eop text := coalesce(
+    nullif(new.raw_user_meta_data ->> 'email_or_phone', ''),
+    nullif(new.email, ''),
+    nullif(new.phone, ''),
+    ''
+  );
+  v_age integer := coalesce((new.raw_user_meta_data ->> 'age')::integer, 18);
+  v_college text := coalesce(new.raw_user_meta_data ->> 'college', '');
+  v_lang text := coalesce(nullif(new.raw_user_meta_data ->> 'native_language', ''), 'Other');
+  v_goal text := coalesce(nullif(new.raw_user_meta_data ->> 'goal', ''), 'General speaking');
+  v_mins integer := coalesce((new.raw_user_meta_data ->> 'daily_minutes')::integer, 15);
+  v_level text := coalesce(nullif(new.raw_user_meta_data ->> 'level', ''), 'Unplaced');
+  v_test_done boolean := coalesce((new.raw_user_meta_data ->> 'test_completed')::boolean, false);
+  v_provider text := coalesce(nullif(new.raw_app_meta_data ->> 'provider', ''), 'email');
 begin
   insert into public.profiles (
     id,
@@ -69,25 +141,163 @@ begin
   )
   values (
     new.id,
-    coalesce(nullif(new.raw_user_meta_data ->> 'name', ''), 'Student'),
-    coalesce(
-      nullif(new.raw_user_meta_data ->> 'email_or_phone', ''),
-      nullif(new.email, ''),
-      nullif(new.phone, ''),
-      ''
-    ),
-    coalesce((new.raw_user_meta_data ->> 'age')::integer, 18),
-    coalesce(new.raw_user_meta_data ->> 'college', ''),
-    coalesce(nullif(new.raw_user_meta_data ->> 'native_language', ''), 'Other'),
-    coalesce(nullif(new.raw_user_meta_data ->> 'goal', ''), 'General speaking'),
-    coalesce((new.raw_user_meta_data ->> 'daily_minutes')::integer, 15),
-    coalesce(nullif(new.raw_user_meta_data ->> 'level', ''), 'Unplaced'),
-    coalesce((new.raw_user_meta_data ->> 'test_completed')::boolean, false)
+    v_name,
+    v_eop,
+    v_age,
+    v_college,
+    v_lang,
+    v_goal,
+    v_mins,
+    v_level,
+    v_test_done
   )
   on conflict (id) do nothing;
+
+  insert into public.registered (
+    uid,
+    name,
+    email,
+    phone,
+    email_or_phone,
+    age,
+    college,
+    native_language,
+    goal,
+    daily_minutes,
+    level,
+    auth_provider,
+    registered_at
+  )
+  values (
+    new.id,
+    v_name,
+    coalesce(new.email, ''),
+    coalesce(new.phone, ''),
+    v_eop,
+    v_age,
+    v_college,
+    v_lang,
+    v_goal,
+    v_mins,
+    v_level,
+    v_provider,
+    coalesce(new.created_at, now())
+  )
+  on conflict (uid) do update set
+    name = excluded.name,
+    email = excluded.email,
+    phone = excluded.phone,
+    email_or_phone = excluded.email_or_phone,
+    age = excluded.age,
+    college = excluded.college,
+    native_language = excluded.native_language,
+    goal = excluded.goal,
+    daily_minutes = excluded.daily_minutes,
+    level = excluded.level,
+    updated_at = now();
+
   return new;
 end;
 $$;
+
+-- Record auth.users sign-ins automatically in public.login whenever last_sign_in_at advances.
+create or replace function public.handle_user_login_event()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_name text := coalesce(nullif(new.raw_user_meta_data ->> 'name', ''), 'Student');
+  v_eop text := coalesce(
+    nullif(new.raw_user_meta_data ->> 'email_or_phone', ''),
+    nullif(new.email, ''),
+    nullif(new.phone, ''),
+    ''
+  );
+  v_provider text := coalesce(nullif(new.raw_app_meta_data ->> 'provider', ''), 'password');
+begin
+  if new.last_sign_in_at is not null
+     and (old.last_sign_in_at is null or new.last_sign_in_at > old.last_sign_in_at) then
+    insert into public.login (
+      uid,
+      name,
+      email,
+      phone,
+      email_or_phone,
+      login_method,
+      logged_in_at
+    )
+    values (
+      new.id,
+      v_name,
+      coalesce(new.email, ''),
+      coalesce(new.phone, ''),
+      v_eop,
+      v_provider,
+      new.last_sign_in_at
+    );
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_login on auth.users;
+create trigger on_auth_user_login
+  after update of last_sign_in_at on auth.users
+  for each row execute procedure public.handle_user_login_event();
+
+-- Backfill existing registered users and their latest sign-ins into registered & login tables
+insert into public.registered (
+  uid, name, email, phone, email_or_phone, age, college, native_language,
+  goal, daily_minutes, level, is_premium, auth_provider, registered_at
+)
+select
+  u.id,
+  coalesce(nullif(p.name, ''), nullif(u.raw_user_meta_data ->> 'name', ''), 'Student'),
+  coalesce(u.email, ''),
+  coalesce(u.phone, ''),
+  coalesce(nullif(p.email_or_phone, ''), nullif(u.email, ''), nullif(u.phone, ''), ''),
+  coalesce(p.age, (u.raw_user_meta_data ->> 'age')::integer, 18),
+  coalesce(p.college, u.raw_user_meta_data ->> 'college', ''),
+  coalesce(nullif(p.native_language, ''), nullif(u.raw_user_meta_data ->> 'native_language', ''), 'Other'),
+  coalesce(nullif(p.goal, ''), nullif(u.raw_user_meta_data ->> 'goal', ''), 'General speaking'),
+  coalesce(p.daily_minutes, (u.raw_user_meta_data ->> 'daily_minutes')::integer, 15),
+  coalesce(nullif(p.level, ''), nullif(u.raw_user_meta_data ->> 'level', ''), 'Unplaced'),
+  coalesce(p.is_premium, false),
+  coalesce(nullif(u.raw_app_meta_data ->> 'provider', ''), 'email'),
+  coalesce(u.created_at, now())
+from auth.users u
+left join public.profiles p on p.id = u.id
+on conflict (uid) do update set
+  name = excluded.name,
+  email = excluded.email,
+  phone = excluded.phone,
+  email_or_phone = excluded.email_or_phone,
+  age = excluded.age,
+  college = excluded.college,
+  native_language = excluded.native_language,
+  goal = excluded.goal,
+  daily_minutes = excluded.daily_minutes,
+  level = excluded.level,
+  is_premium = public.registered.is_premium or excluded.is_premium,
+  updated_at = now();
+
+insert into public.login (uid, name, email, phone, email_or_phone, login_method, logged_in_at)
+select
+  u.id,
+  coalesce(nullif(p.name, ''), nullif(u.raw_user_meta_data ->> 'name', ''), 'Student'),
+  coalesce(u.email, ''),
+  coalesce(u.phone, ''),
+  coalesce(nullif(p.email_or_phone, ''), nullif(u.email, ''), nullif(u.phone, ''), ''),
+  coalesce(nullif(u.raw_app_meta_data ->> 'provider', ''), 'password'),
+  u.last_sign_in_at
+from auth.users u
+left join public.profiles p on p.id = u.id
+where u.last_sign_in_at is not null
+  and not exists (
+    select 1 from public.login l where l.uid = u.id and l.logged_in_at = u.last_sign_in_at
+  );
 
 -- Allows a signed-in user to delete their own auth account (e.g., on failed profile rollback or account deletion).
 create or replace function public.delete_my_account()
@@ -120,10 +330,12 @@ create table if not exists public.lessons (
   level text not null default 'All',
   order_index integer not null default 0,
   unlock_threshold integer not null default 50,
+  lesson_date text,
   created_at timestamptz not null default now()
 );
 
 alter table public.lessons add column if not exists level text not null default 'All';
+alter table public.lessons add column if not exists lesson_date text;
 
 alter table public.lessons enable row level security;
 
@@ -160,11 +372,18 @@ create table if not exists public.questions (
   options jsonb not null,
   correct_index integer not null check (correct_index >= 0 and correct_index <= 3),
   explanation text not null,
-  marks integer not null default 2,
+  marks integer not null default 1,
+  audio_text text,
   is_placement boolean not null default false,
+  test_category text not null default 'placement',
+  question_date text,
   order_index integer not null default 0,
   created_at timestamptz not null default now()
 );
+
+alter table public.questions add column if not exists audio_text text;
+alter table public.questions add column if not exists test_category text not null default 'placement';
+alter table public.questions add column if not exists question_date text;
 
 create index if not exists idx_questions_section on public.questions (section, order_index);
 alter table public.questions enable row level security;
@@ -180,9 +399,16 @@ create table if not exists public.speaking_topics (
   level text not null,
   estimated_minutes integer not null default 2,
   target_seconds integer not null default 90,
+  reference_sentence text,
+  topic_date text,
+  locale text not null default 'All',
   order_index integer not null default 0,
   created_at timestamptz not null default now()
 );
+
+alter table public.speaking_topics add column if not exists reference_sentence text;
+alter table public.speaking_topics add column if not exists topic_date text;
+alter table public.speaking_topics add column if not exists locale text not null default 'All';
 
 alter table public.speaking_topics enable row level security;
 

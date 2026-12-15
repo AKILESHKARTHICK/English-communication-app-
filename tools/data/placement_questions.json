@@ -1,0 +1,767 @@
+{
+  "test": "placement",
+  "version": 1,
+  "totalMarks": 50,
+  "questions": [
+    {
+      "id": "P01",
+      "section": "pronunciation",
+      "question": "Which word rhymes with \"light\"?",
+      "options": [
+        "late",
+        "night",
+        "lit",
+        "let"
+      ],
+      "correctIndex": 1,
+      "explanation": "\"Night\" ends with the same sound as \"light\".",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "P02",
+      "section": "pronunciation",
+      "question": "Which word has the same vowel sound as \"boat\"?",
+      "options": [
+        "bought",
+        "bat",
+        "but",
+        "both"
+      ],
+      "correctIndex": 3,
+      "explanation": "\"Both\" and \"boat\" share the long /oʊ/ sound.",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "P03",
+      "section": "pronunciation",
+      "question": "Which word has a silent \"k\"?",
+      "options": [
+        "kitchen",
+        "key",
+        "knife",
+        "kind"
+      ],
+      "correctIndex": 2,
+      "explanation": "In \"knife\" the k is silent: it sounds like \"nife\".",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "P04",
+      "section": "pronunciation",
+      "question": "Which word has a different \"th\" sound from the others?",
+      "options": [
+        "this",
+        "that",
+        "think",
+        "then"
+      ],
+      "correctIndex": 2,
+      "explanation": "\"Think\" has an unvoiced th; this, that and then have a voiced th.",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "P05",
+      "section": "pronunciation",
+      "question": "Where is the main stress in the word \"photograph\"?",
+      "options": [
+        "PHO-to-graph",
+        "pho-TO-graph",
+        "pho-to-GRAPH",
+        "All syllables equally"
+      ],
+      "correctIndex": 0,
+      "explanation": "The stress is on the first syllable: PHO-to-graph.",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "P06",
+      "section": "pronunciation",
+      "question": "Where is the main stress in the word \"photographer\"?",
+      "options": [
+        "PHO-to-gra-pher",
+        "pho-TO-gra-pher",
+        "pho-to-GRA-pher",
+        "pho-to-gra-PHER"
+      ],
+      "correctIndex": 1,
+      "explanation": "The stress is on the second syllable: pho-TO-gra-pher.",
+      "marks": 1,
+      "difficulty": "hard"
+    },
+    {
+      "id": "P07",
+      "section": "pronunciation",
+      "question": "Which word has a silent \"b\"?",
+      "options": [
+        "bamboo",
+        "number",
+        "climb",
+        "bridge"
+      ],
+      "correctIndex": 2,
+      "explanation": "In \"climb\" the final b is silent.",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "P08",
+      "section": "pronunciation",
+      "question": "Which word ends with the same sound as \"cats\"?",
+      "options": [
+        "dogs",
+        "beds",
+        "pens",
+        "books"
+      ],
+      "correctIndex": 3,
+      "explanation": "\"Cats\" and \"books\" both end with an /s/ sound; dogs, beds and pens end with /z/.",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "P09",
+      "section": "pronunciation",
+      "question": "How is the \"-ed\" in \"walked\" pronounced?",
+      "options": [
+        "/id/",
+        "/d/",
+        "/t/",
+        "/s/"
+      ],
+      "correctIndex": 2,
+      "explanation": "After the unvoiced sound /k/, \"-ed\" is pronounced /t/: walkt.",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "P10",
+      "section": "pronunciation",
+      "question": "How is the \"-ed\" in \"wanted\" pronounced?",
+      "options": [
+        "/t/",
+        "/d/",
+        "silent",
+        "/id/"
+      ],
+      "correctIndex": 3,
+      "explanation": "After the sounds /t/ and /d/, \"-ed\" is pronounced as an extra syllable /id/.",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "P11",
+      "section": "pronunciation",
+      "question": "Which word has a different vowel sound from the others?",
+      "options": [
+        "put",
+        "cut",
+        "but",
+        "nut"
+      ],
+      "correctIndex": 0,
+      "explanation": "\"Put\" has a short /ʊ/ sound; cut, but and nut have /ʌ/.",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "P12",
+      "section": "pronunciation",
+      "question": "Which word rhymes with \"bear\"?",
+      "options": [
+        "beer",
+        "chair",
+        "bar",
+        "bore"
+      ],
+      "correctIndex": 1,
+      "explanation": "\"Chair\" and \"bear\" both end with the /eə/ sound.",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "P13",
+      "section": "pronunciation",
+      "question": "Which word contains the \"sh\" sound?",
+      "options": [
+        "chair",
+        "school",
+        "choir",
+        "machine"
+      ],
+      "correctIndex": 3,
+      "explanation": "In \"machine\" the ch is pronounced \"sh\".",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "P14",
+      "section": "pronunciation",
+      "question": "How is the word \"women\" (plural of woman) pronounced?",
+      "options": [
+        "WOH-men",
+        "WIM-in",
+        "WOO-men",
+        "WAW-men"
+      ],
+      "correctIndex": 1,
+      "explanation": "\"Women\" is pronounced WIM-in.",
+      "marks": 1,
+      "difficulty": "hard"
+    },
+    {
+      "id": "P15",
+      "section": "pronunciation",
+      "question": "Which word has the stress on the second syllable?",
+      "options": [
+        "begin",
+        "table",
+        "happy",
+        "doctor"
+      ],
+      "correctIndex": 0,
+      "explanation": "\"Begin\" is stressed be-GIN; the others are stressed on the first syllable.",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "S01",
+      "section": "speaking",
+      "question": "Your friend says, \"Thank you so much for your help!\" What is the best reply?",
+      "options": [
+        "You're welcome.",
+        "Yes, I am.",
+        "Same to you.",
+        "No problem, sorry."
+      ],
+      "correctIndex": 0,
+      "explanation": "\"You're welcome\" is the natural reply to thanks.",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "S02",
+      "section": "speaking",
+      "question": "In an interview you are asked, \"Tell me about yourself.\" What is the best way to start?",
+      "options": [
+        "I don't know what to say.",
+        "My name is Arun, and I recently completed my degree in commerce.",
+        "Why are you asking me that?",
+        "First tell me the salary."
+      ],
+      "correctIndex": 1,
+      "explanation": "Start with a clear, relevant introduction of yourself.",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "S03",
+      "section": "speaking",
+      "question": "You did not hear what your teacher said. What do you say politely?",
+      "options": [
+        "What?",
+        "Say again!",
+        "I can't hear you, speak louder.",
+        "Sorry, could you repeat that, please?"
+      ],
+      "correctIndex": 3,
+      "explanation": "Polite requests use \"Sorry\" and \"could you ... please\".",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "S04",
+      "section": "speaking",
+      "question": "You want to speak during a meeting while someone is talking. What is the polite way?",
+      "options": [
+        "Stop talking.",
+        "Listen to me now.",
+        "Excuse me, may I add something?",
+        "You are wrong."
+      ],
+      "correctIndex": 2,
+      "explanation": "\"Excuse me, may I add something?\" is polite and clear.",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "S05",
+      "section": "speaking",
+      "question": "A friend invites you to a party but you cannot go. What is the best reply?",
+      "options": [
+        "I won't come.",
+        "No, I hate parties.",
+        "Maybe you are joking.",
+        "Thanks for inviting me, but I'm afraid I can't make it."
+      ],
+      "correctIndex": 3,
+      "explanation": "Thank the person first, then decline politely.",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "S06",
+      "section": "speaking",
+      "question": "You meet a new classmate. Which is a good way to start a conversation?",
+      "options": [
+        "Hi, I'm Meena. Nice to meet you!",
+        "Who are you?",
+        "You are new, right? Go away.",
+        "Give me your phone number."
+      ],
+      "correctIndex": 0,
+      "explanation": "A friendly greeting with your name is a good start.",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "S07",
+      "section": "speaking",
+      "question": "You are at a restaurant and want the bill. What do you say?",
+      "options": [
+        "Bring the bill now.",
+        "Could I have the bill, please?",
+        "Money is needed.",
+        "I want to go."
+      ],
+      "correctIndex": 1,
+      "explanation": "\"Could I have ... please?\" is a polite request.",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "S08",
+      "section": "speaking",
+      "question": "Someone says, \"I'm sorry I'm late.\" What is a polite reply?",
+      "options": [
+        "It's okay, don't worry.",
+        "You are always late.",
+        "Why you came?",
+        "Never mind your sorry."
+      ],
+      "correctIndex": 0,
+      "explanation": "Reassure the person politely.",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "S09",
+      "section": "speaking",
+      "question": "What is the most polite way to ask for directions?",
+      "options": [
+        "Where is the station?",
+        "Tell me the station.",
+        "Station where?",
+        "Excuse me, could you tell me how to get to the station?"
+      ],
+      "correctIndex": 3,
+      "explanation": "Starting with \"Excuse me, could you tell me ...\" is polite.",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "S10",
+      "section": "speaking",
+      "question": "Which sentence disagrees politely?",
+      "options": [
+        "That's nonsense.",
+        "You don't know anything.",
+        "I see your point, but I see it differently.",
+        "I won't listen."
+      ],
+      "correctIndex": 2,
+      "explanation": "Acknowledge the other view first, then give yours.",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "G01",
+      "section": "grammar",
+      "question": "Choose the correct sentence: She ___ to school every day.",
+      "options": [
+        "go",
+        "goes",
+        "going",
+        "gone"
+      ],
+      "correctIndex": 1,
+      "explanation": "With \"she\" in the simple present we use \"goes\".",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "G02",
+      "section": "grammar",
+      "question": "I have lived in this city ___ 2015.",
+      "options": [
+        "for",
+        "from",
+        "during",
+        "since"
+      ],
+      "correctIndex": 3,
+      "explanation": "\"Since\" is used with a point in time (2015).",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "G03",
+      "section": "grammar",
+      "question": "If it rains tomorrow, we ___ at home.",
+      "options": [
+        "stayed",
+        "would stay",
+        "staying",
+        "will stay"
+      ],
+      "correctIndex": 3,
+      "explanation": "First conditional: if + present simple, will + verb.",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "G04",
+      "section": "grammar",
+      "question": "He is ___ honest man.",
+      "options": [
+        "a",
+        "an",
+        "the",
+        "no article"
+      ],
+      "correctIndex": 1,
+      "explanation": "\"Honest\" starts with a vowel sound (the h is silent), so we use \"an\".",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "G05",
+      "section": "grammar",
+      "question": "They ___ football when it started to rain.",
+      "options": [
+        "were playing",
+        "played",
+        "are playing",
+        "have played"
+      ],
+      "correctIndex": 0,
+      "explanation": "Past continuous is used for an action in progress when another action happened.",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "G06",
+      "section": "grammar",
+      "question": "The children ___ in the garden now.",
+      "options": [
+        "plays",
+        "is playing",
+        "played",
+        "are playing"
+      ],
+      "correctIndex": 3,
+      "explanation": "\"Now\" needs present continuous, and \"children\" is plural: are playing.",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "G07",
+      "section": "grammar",
+      "question": "She is very good ___ English.",
+      "options": [
+        "in",
+        "on",
+        "at",
+        "with"
+      ],
+      "correctIndex": 2,
+      "explanation": "We say \"good at\" a subject or skill.",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "G08",
+      "section": "grammar",
+      "question": "I didn't see ___ in the room.",
+      "options": [
+        "someone",
+        "anyone",
+        "everyone",
+        "no one"
+      ],
+      "correctIndex": 1,
+      "explanation": "In negative sentences we use \"anyone\".",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "G09",
+      "section": "grammar",
+      "question": "This is the ___ book I have ever read.",
+      "options": [
+        "good",
+        "better",
+        "best",
+        "most good"
+      ],
+      "correctIndex": 2,
+      "explanation": "Superlative of \"good\" is \"best\".",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "G10",
+      "section": "grammar",
+      "question": "Choose the correct sentence.",
+      "options": [
+        "She don't like coffee.",
+        "She doesn't likes coffee.",
+        "She doesn't like coffee.",
+        "She not like coffee."
+      ],
+      "correctIndex": 2,
+      "explanation": "After \"doesn't\" use the base verb: doesn't like.",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "V01",
+      "section": "vocabulary",
+      "question": "What is the opposite of \"ancient\"?",
+      "options": [
+        "modern",
+        "old",
+        "historic",
+        "aged"
+      ],
+      "correctIndex": 0,
+      "explanation": "\"Ancient\" means very old; its opposite is \"modern\".",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "V02",
+      "section": "vocabulary",
+      "question": "Choose the word closest in meaning to \"enormous\".",
+      "options": [
+        "tiny",
+        "huge",
+        "quick",
+        "quiet"
+      ],
+      "correctIndex": 1,
+      "explanation": "\"Enormous\" means very big, like \"huge\".",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "V03",
+      "section": "vocabulary",
+      "question": "She was ___ when she heard the good news (very happy).",
+      "options": [
+        "furious",
+        "bored",
+        "delighted",
+        "nervous"
+      ],
+      "correctIndex": 2,
+      "explanation": "\"Delighted\" means very happy.",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "V04",
+      "section": "vocabulary",
+      "question": "I need to ___ an appointment with the doctor.",
+      "options": [
+        "do",
+        "give",
+        "take",
+        "make"
+      ],
+      "correctIndex": 3,
+      "explanation": "The correct collocation is \"make an appointment\".",
+      "marks": 1,
+      "difficulty": "medium"
+    },
+    {
+      "id": "V05",
+      "section": "vocabulary",
+      "question": "A person who writes books is called an ___.",
+      "options": [
+        "actor",
+        "author",
+        "editor",
+        "teacher"
+      ],
+      "correctIndex": 1,
+      "explanation": "An author writes books.",
+      "marks": 1,
+      "difficulty": "easy"
+    },
+    {
+      "id": "L01",
+      "section": "listening",
+      "question": "What time does the meeting start?",
+      "options": [
+        "2:30",
+        "3:00",
+        "4:30",
+        "3:30"
+      ],
+      "correctIndex": 3,
+      "explanation": "\"Half past three\" means 3:30.",
+      "marks": 1,
+      "difficulty": "easy",
+      "audioText": "The meeting starts at half past three."
+    },
+    {
+      "id": "L02",
+      "section": "listening",
+      "question": "Where is the speaker going?",
+      "options": [
+        "To the market",
+        "To the school",
+        "To the hospital",
+        "To the bank"
+      ],
+      "correctIndex": 0,
+      "explanation": "The speaker is going to the market.",
+      "marks": 1,
+      "difficulty": "easy",
+      "audioText": "I'm going to the market to buy some vegetables and fruits."
+    },
+    {
+      "id": "L03",
+      "section": "listening",
+      "question": "What is the speaker's sister's job?",
+      "options": [
+        "Doctor",
+        "Engineer",
+        "Teacher",
+        "Driver"
+      ],
+      "correctIndex": 2,
+      "explanation": "The sister is a teacher.",
+      "marks": 1,
+      "difficulty": "easy",
+      "audioText": "My brother is a doctor and my sister is a teacher."
+    },
+    {
+      "id": "L04",
+      "section": "listening",
+      "question": "What should the students NOT bring?",
+      "options": [
+        "Notebooks",
+        "Textbooks",
+        "Pens",
+        "Nothing"
+      ],
+      "correctIndex": 1,
+      "explanation": "They don't need their textbooks.",
+      "marks": 1,
+      "difficulty": "medium",
+      "audioText": "Please bring your notebooks and pens tomorrow, but you don't need your textbooks."
+    },
+    {
+      "id": "L05",
+      "section": "listening",
+      "question": "Which platform does the train leave from?",
+      "options": [
+        "Platform 3",
+        "Platform 5",
+        "Platform 9",
+        "Platform 15"
+      ],
+      "correctIndex": 1,
+      "explanation": "The train leaves from platform number five.",
+      "marks": 1,
+      "difficulty": "medium",
+      "audioText": "The train to Chennai leaves from platform number five at nine fifteen."
+    },
+    {
+      "id": "L06",
+      "section": "listening",
+      "question": "Why did they stay at home?",
+      "options": [
+        "They were tired",
+        "They had no money",
+        "They were sick",
+        "It was raining heavily"
+      ],
+      "correctIndex": 3,
+      "explanation": "They stayed at home because of heavy rain.",
+      "marks": 1,
+      "difficulty": "medium",
+      "audioText": "It was raining heavily, so we decided to stay at home and watch a movie."
+    },
+    {
+      "id": "L07",
+      "section": "listening",
+      "question": "When will Ravi call back?",
+      "options": [
+        "After lunch",
+        "In the evening",
+        "Tomorrow morning",
+        "Before breakfast"
+      ],
+      "correctIndex": 0,
+      "explanation": "Ravi will call back after lunch.",
+      "marks": 1,
+      "difficulty": "medium",
+      "audioText": "Hello, this is Ravi. Could you tell Mr. Kumar that I will call him back after lunch?"
+    },
+    {
+      "id": "L08",
+      "section": "listening",
+      "question": "When does the shop close?",
+      "options": [
+        "10 am",
+        "8 am",
+        "10 pm",
+        "8 pm"
+      ],
+      "correctIndex": 3,
+      "explanation": "It closes at eight in the evening, which is 8 pm.",
+      "marks": 1,
+      "difficulty": "medium",
+      "audioText": "The shop opens at ten in the morning and closes at eight in the evening."
+    },
+    {
+      "id": "L09",
+      "section": "listening",
+      "question": "How many brothers does she have?",
+      "options": [
+        "One",
+        "Two",
+        "Three",
+        "Four"
+      ],
+      "correctIndex": 1,
+      "explanation": "She has two brothers.",
+      "marks": 1,
+      "difficulty": "easy",
+      "audioText": "She has two brothers and one sister."
+    },
+    {
+      "id": "L10",
+      "section": "listening",
+      "question": "How did the speaker go to the office today?",
+      "options": [
+        "Walking",
+        "By bike",
+        "By bus",
+        "By car"
+      ],
+      "correctIndex": 2,
+      "explanation": "Today the speaker took a bus.",
+      "marks": 1,
+      "difficulty": "medium",
+      "audioText": "I usually walk to the office, but today I took a bus because I was late."
+    }
+  ]
+}

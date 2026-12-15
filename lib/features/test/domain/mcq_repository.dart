@@ -48,8 +48,14 @@ abstract final class PlacementCooldown {
 
 /// Repository contract for loading MCQ questions and persisting test results.
 abstract class McqRepository {
-  /// Loads the 25-question placement test bank.
+  /// Loads the 50-question placement test bank.
   Future<List<McqQuestion>> loadPlacementQuestions();
+
+  /// Loads today's auto-updated 50-question daily assessment bank (IST date).
+  Future<List<McqQuestion>> loadDailyTestQuestions(DateTime dateIst);
+
+  /// Returns the user's saved result for today's daily 50-question test, if taken.
+  Future<McqTestResult?> fetchDailyTestResult(String uid, DateTime dateIst);
 
   /// Loads a focused subset of questions for short in-lesson quizzes.
   Future<List<McqQuestion>> loadQuickQuiz({
@@ -66,6 +72,9 @@ abstract class McqRepository {
 
   /// Returns the student's most recent test result for weak-section planning.
   Future<McqTestResult?> fetchLatestTestResult(String uid);
+
+  /// Returns the student's latest completed placement test result.
+  Future<McqTestResult?> fetchLatestPlacementResult(String uid);
 
   /// Loads mid-test placement progress if the user exited before finishing.
   Future<PlacementDraft?> loadPlacementDraft(String uid);

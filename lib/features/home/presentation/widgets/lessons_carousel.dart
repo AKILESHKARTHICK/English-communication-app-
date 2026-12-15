@@ -42,7 +42,8 @@ class LessonsCarousel extends StatelessWidget {
               border: Border.all(color: AppColors.border),
             ),
             child: Text(
-              'No lessons published yet. Import your real lessons catalog (`id, title, section, level, order_index, unlock_threshold`) via /tools to get started.',
+              'Your lessons are being prepared. Check back soon.',
+              key: const Key('lessons_empty_state'),
               style: textTheme.bodyMedium?.copyWith(
                 color: AppColors.textSecondary,
               ),

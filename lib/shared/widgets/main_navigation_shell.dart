@@ -28,8 +28,8 @@ class MainNavigationShell extends ConsumerWidget {
       label: 'Speaking',
     ),
     NavigationDestination(
-      icon: Icon(Icons.quiz_outlined),
-      selectedIcon: Icon(Icons.quiz_rounded),
+      icon: Icon(Icons.assignment_outlined),
+      selectedIcon: Icon(Icons.assignment_rounded),
       label: 'Test',
     ),
     NavigationDestination(

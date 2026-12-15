@@ -35,6 +35,7 @@ class AuthUiState {
     this.infoMessage,
     this.pendingVerificationEmail,
     this.pendingVerificationPassword,
+    this.lastUsedEmail,
   });
 
   final bool isLoading;
@@ -42,6 +43,7 @@ class AuthUiState {
   final String? infoMessage;
   final String? pendingVerificationEmail;
   final String? pendingVerificationPassword;
+  final String? lastUsedEmail;
 
   bool get hasPendingEmailVerification =>
       pendingVerificationEmail != null &&
@@ -53,6 +55,7 @@ class AuthUiState {
     String? infoMessage,
     String? pendingVerificationEmail,
     String? pendingVerificationPassword,
+    String? lastUsedEmail,
     bool clearError = false,
     bool clearInfo = false,
     bool clearPendingVerification = false,
@@ -67,6 +70,7 @@ class AuthUiState {
       pendingVerificationPassword: clearPendingVerification
           ? null
           : (pendingVerificationPassword ?? this.pendingVerificationPassword),
+      lastUsedEmail: lastUsedEmail ?? this.lastUsedEmail,
     );
   }
 }
@@ -98,15 +102,17 @@ class AuthController extends StateNotifier<AuthUiState> {
     required String identifier,
     required String password,
   }) async {
+    final trimmed = identifier.trim();
     state = state.copyWith(
       isLoading: true,
       clearError: true,
       clearInfo: true,
       clearPendingVerification: true,
+      lastUsedEmail: trimmed.contains('@') ? trimmed : state.lastUsedEmail,
     );
     try {
       final session = await _repository.signInWithEmailAndPassword(
-        identifier: identifier,
+        identifier: trimmed,
         password: password,
       );
       state = state.copyWith(
@@ -119,7 +125,7 @@ class AuthController extends StateNotifier<AuthUiState> {
         state = state.copyWith(
           isLoading: false,
           infoMessage: e.message,
-          pendingVerificationEmail: identifier.trim(),
+          pendingVerificationEmail: trimmed,
           pendingVerificationPassword: password,
         );
         return null;
@@ -136,11 +142,13 @@ class AuthController extends StateNotifier<AuthUiState> {
   }
 
   Future<AuthSession?> register(RegisterRequest request) async {
+    final trimmed = request.identifier.trim();
     state = state.copyWith(
       isLoading: true,
       clearError: true,
       clearInfo: true,
       clearPendingVerification: true,
+      lastUsedEmail: trimmed.contains('@') ? trimmed : state.lastUsedEmail,
     );
     try {
       final session = await _repository.registerWithEmailAndPassword(request);
@@ -148,7 +156,7 @@ class AuthController extends StateNotifier<AuthUiState> {
         isLoading: false,
         clearPendingVerification: session.isEmailVerified,
         pendingVerificationEmail:
-            session.isEmailVerified ? null : request.identifier.trim(),
+            session.isEmailVerified ? null : trimmed,
         pendingVerificationPassword:
             session.isEmailVerified ? null : request.password,
       );
@@ -158,7 +166,7 @@ class AuthController extends StateNotifier<AuthUiState> {
         state = state.copyWith(
           isLoading: false,
           infoMessage: e.message,
-          pendingVerificationEmail: request.identifier.trim(),
+          pendingVerificationEmail: trimmed,
           pendingVerificationPassword: request.password,
         );
         return null;
@@ -204,29 +212,39 @@ class AuthController extends StateNotifier<AuthUiState> {
     }
   }
 
-  Future<AuthSession?> checkEmailVerified({String? email}) async {
+  Future<AuthSession?> checkEmailVerified({
+    String? email,
+    bool silent = false,
+  }) async {
     final targetEmail = (email ?? state.pendingVerificationEmail ?? '').trim();
-    state = state.copyWith(isLoading: true, clearError: true, clearInfo: true);
+    if (!silent) {
+      state = state.copyWith(isLoading: true, clearError: true, clearInfo: true);
+    }
     try {
       final session = await _repository.refreshVerificationStatus(
         email: targetEmail.isEmpty ? null : targetEmail,
         password: state.pendingVerificationPassword,
       );
       if (session == null) {
-        state = state.copyWith(
-          isLoading: false,
-          infoMessage:
-              'Please click the confirmation link in your email, then log in.',
-          clearPendingVerification: true,
-        );
+        if (!silent) {
+          state = state.copyWith(
+            isLoading: false,
+            infoMessage:
+                'Click the link in your email or enter your 6-digit code below, then tap Login.',
+            lastUsedEmail: targetEmail.isEmpty ? state.lastUsedEmail : targetEmail,
+            clearPendingVerification: true,
+          );
+        }
         return null;
       }
       if (!session.isEmailVerified) {
-        state = state.copyWith(
-          isLoading: false,
-          infoMessage:
-              'Your email is still awaiting verification. Please open the link in your inbox.',
-        );
+        if (!silent) {
+          state = state.copyWith(
+            isLoading: false,
+            infoMessage:
+                'Still waiting for verification. Click the link in your email or enter the 6-digit code.',
+          );
+        }
         return session;
       }
       state = state.copyWith(
@@ -235,6 +253,7 @@ class AuthController extends StateNotifier<AuthUiState> {
       );
       return session;
     } on AuthFailure catch (e) {
+      if (silent) return null;
       if (e.code == 'email-confirmation-required') {
         state = state.copyWith(
           isLoading: false,
@@ -246,9 +265,107 @@ class AuthController extends StateNotifier<AuthUiState> {
       state = state.copyWith(isLoading: false, errorMessage: e.message);
       return null;
     } catch (_) {
+      if (silent) return null;
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'Could not verify status right now. Please try again.',
+      );
+      return null;
+    }
+  }
+
+  Future<AuthSession?> verifyEmailOtp({
+    required String email,
+    required String code,
+  }) async {
+    final targetEmail = (email.isNotEmpty
+            ? email
+            : (state.pendingVerificationEmail ?? ''))
+        .trim();
+    state = state.copyWith(
+      isLoading: true,
+      clearError: true,
+      clearInfo: true,
+      lastUsedEmail: targetEmail.isEmpty ? state.lastUsedEmail : targetEmail,
+    );
+    try {
+      final session = await _repository.verifyEmailOtp(
+        email: targetEmail,
+        code: code,
+      );
+      state = state.copyWith(
+        isLoading: false,
+        clearPendingVerification: true,
+      );
+      return session;
+    } on AuthFailure catch (e) {
+      state = state.copyWith(isLoading: false, errorMessage: e.message);
+      return null;
+    } catch (_) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Could not verify that code right now. Please try again.',
+      );
+      return null;
+    }
+  }
+
+  Future<bool> sendLoginOtp(String email) async {
+    final trimmed = email.trim();
+    state = state.copyWith(
+      isLoading: true,
+      clearError: true,
+      clearInfo: true,
+      lastUsedEmail: trimmed.isEmpty ? state.lastUsedEmail : trimmed,
+    );
+    try {
+      await _repository.sendLoginOtp(trimmed);
+      state = state.copyWith(
+        isLoading: false,
+        infoMessage:
+            'We sent a 6-digit login code and instant link to $trimmed.',
+      );
+      return true;
+    } on AuthFailure catch (e) {
+      state = state.copyWith(isLoading: false, errorMessage: e.message);
+      return false;
+    } catch (_) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Could not send login code right now. Please try again.',
+      );
+      return false;
+    }
+  }
+
+  Future<AuthSession?> verifyLoginOtp({
+    required String email,
+    required String code,
+  }) async {
+    final trimmed = email.trim();
+    state = state.copyWith(
+      isLoading: true,
+      clearError: true,
+      clearInfo: true,
+      lastUsedEmail: trimmed.isEmpty ? state.lastUsedEmail : trimmed,
+    );
+    try {
+      final session = await _repository.verifyLoginOtp(
+        email: trimmed,
+        code: code,
+      );
+      state = state.copyWith(
+        isLoading: false,
+        clearPendingVerification: true,
+      );
+      return session;
+    } on AuthFailure catch (e) {
+      state = state.copyWith(isLoading: false, errorMessage: e.message);
+      return null;
+    } catch (_) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Could not verify login code. Please try again.',
       );
       return null;
     }

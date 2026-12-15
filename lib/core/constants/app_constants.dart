@@ -22,6 +22,7 @@ abstract final class AppConstants {
 
 /// Named route paths and identifiers for `go_router`.
 abstract final class AppRoutes {
+  static const String splash = '/splash';
   static const String login = '/login';
   static const String verifyEmail = '/verify-email';
   static const String completeProfile = '/complete-profile';

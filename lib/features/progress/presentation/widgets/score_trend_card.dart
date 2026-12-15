@@ -122,7 +122,7 @@ class ScoreTrendCard extends StatelessWidget {
                         bottomTitles: AxisTitles(
                           sideTitles: SideTitles(
                             showTitles: true,
-                            reservedSize: 26,
+                            reservedSize: 40,
                             interval: 1,
                             getTitlesWidget: (value, meta) {
                               final idx = value.round();
@@ -133,9 +133,12 @@ class ScoreTrendCard extends StatelessWidget {
                               }
                               final isLast = idx == points.length - 1;
                               return Padding(
-                                padding: const EdgeInsets.only(top: 8),
+                                padding: const EdgeInsets.only(top: 6),
                                 child: Text(
                                   points[idx].label,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: textTheme.labelSmall?.copyWith(
                                     color: isLast
                                         ? AppColors.primary

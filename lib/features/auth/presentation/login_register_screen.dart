@@ -46,8 +46,8 @@ class _LoginRegisterScreenState extends ConsumerState<LoginRegisterScreen> {
   final _regAgeController = TextEditingController();
   final _regCollegeController = TextEditingController();
   bool _obscureRegPassword = true;
-  String? _selectedLanguage;
-  String? _selectedGoal;
+  String? _selectedLanguage = AuthOptions.nativeLanguages.first;
+  String? _selectedGoal = AuthOptions.goals.first;
   int _selectedDailyMinutes = 15;
   bool _acceptedTerms = false;
   bool _showTermsError = false;
@@ -56,6 +56,10 @@ class _LoginRegisterScreenState extends ConsumerState<LoginRegisterScreen> {
   void initState() {
     super.initState();
     _mode = widget.initialMode;
+    final lastEmail = ref.read(authControllerProvider).lastUsedEmail;
+    if (lastEmail != null && lastEmail.isNotEmpty) {
+      _loginIdentifierController.text = lastEmail;
+    }
   }
 
   @override
@@ -73,6 +77,15 @@ class _LoginRegisterScreenState extends ConsumerState<LoginRegisterScreen> {
   void _switchMode(AuthMode target) {
     if (_mode == target) return;
     ref.read(authControllerProvider.notifier).clearMessages();
+    if (target == AuthMode.register &&
+        _regIdentifierController.text.trim().isEmpty &&
+        _loginIdentifierController.text.trim().isNotEmpty) {
+      _regIdentifierController.text = _loginIdentifierController.text.trim();
+    } else if (target == AuthMode.login &&
+        _loginIdentifierController.text.trim().isEmpty &&
+        _regIdentifierController.text.trim().isNotEmpty) {
+      _loginIdentifierController.text = _regIdentifierController.text.trim();
+    }
     setState(() {
       _mode = target;
       _showTermsError = false;
@@ -224,13 +237,17 @@ class _LoginRegisterScreenState extends ConsumerState<LoginRegisterScreen> {
   }
 
   Widget _buildLoginForm(AuthUiState authState, TextTheme textTheme) {
+    if (_loginIdentifierController.text.isEmpty &&
+        (authState.lastUsedEmail?.isNotEmpty ?? false)) {
+      _loginIdentifierController.text = authState.lastUsedEmail!;
+    }
     return Form(
       key: _loginFormKey,
       child: Column(
         key: const ValueKey('login_form'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _FieldLabel('Email or phone'),
+          _FieldLabel('Email address'),
           const SizedBox(height: 4),
           TextFormField(
             key: const Key('login_identifier_field'),
@@ -240,7 +257,7 @@ class _LoginRegisterScreenState extends ConsumerState<LoginRegisterScreen> {
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.username],
             decoration: _inputDecoration(hint: 'Enter your email address'),
-            validator: AuthValidators.validateEmailOrPhone,
+            validator: AuthValidators.validateEmailOnly,
           ),
           const SizedBox(height: 16),
           _FieldLabel('Password'),
@@ -362,7 +379,7 @@ class _LoginRegisterScreenState extends ConsumerState<LoginRegisterScreen> {
             validator: AuthValidators.validateFullName,
           ),
           const SizedBox(height: 16),
-          _FieldLabel('Email or phone'),
+          _FieldLabel('Email address'),
           const SizedBox(height: 4),
           TextFormField(
             key: const Key('reg_identifier_field'),
@@ -371,7 +388,7 @@ class _LoginRegisterScreenState extends ConsumerState<LoginRegisterScreen> {
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
             decoration: _inputDecoration(hint: 'Enter your email address'),
-            validator: AuthValidators.validateEmailOrPhone,
+            validator: AuthValidators.validateEmailOnly,
           ),
           const SizedBox(height: 16),
           _FieldLabel('Password'),

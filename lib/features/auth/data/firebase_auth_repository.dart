@@ -118,9 +118,10 @@ class FirebaseAuthRepository implements AuthRepository {
 
       final session = await _loadOrSeedUserSession(
         user,
-        treatMissingDocAsNew: false,
+        treatMissingDocAsNew: true,
       );
       _latestSession = session;
+      _sessionUpdates.add(session);
       return session;
     } on FirebaseAuthException catch (e) {
       throw AuthFailure(_mapFirebaseAuthError(e), code: e.code);
@@ -252,6 +253,36 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<AuthSession> verifyEmailOtp({
+    required String email,
+    required String code,
+  }) async {
+    throw const AuthFailure(
+      'Use the confirmation link sent to your email to verify your account.',
+      code: 'unsupported',
+    );
+  }
+
+  @override
+  Future<void> sendLoginOtp(String email) async {
+    throw const AuthFailure(
+      'Email OTP login is available when Supabase auth is active.',
+      code: 'unsupported',
+    );
+  }
+
+  @override
+  Future<AuthSession> verifyLoginOtp({
+    required String email,
+    required String code,
+  }) async {
+    throw const AuthFailure(
+      'Email OTP login is available when Supabase auth is active.',
+      code: 'unsupported',
+    );
+  }
+
+  @override
   Future<void> resendVerificationEmail(String email) async {
     final user = _firebaseAuth.currentUser;
     if (user == null) {
@@ -305,7 +336,11 @@ class FirebaseAuthRepository implements AuthRepository {
   }) async {
     try {
       await _usersCollection.doc(uid).set(
-        <String, dynamic>{'level': level},
+        <String, dynamic>{
+          'level': level,
+          'testCompleted': true,
+          'lastPlacementAt': FieldValue.serverTimestamp(),
+        },
         SetOptions(merge: true),
       );
       final current = _latestSession;
@@ -314,9 +349,30 @@ class FirebaseAuthRepository implements AuthRepository {
           user: current.user.copyWith(
             level: level,
             hasCompletedPlacementTest: true,
+            lastPlacementAt: DateTime.now(),
           ),
           isNewUser: false,
+          isEmailVerified: current.isEmailVerified,
+          hasProfile: current.hasProfile,
         );
+        _sessionUpdates.add(_latestSession);
+      } else {
+        final user = _firebaseAuth.currentUser;
+        if (user != null && user.uid == uid) {
+          final reloaded = await _loadOrSeedUserSession(
+            user,
+            treatMissingDocAsNew: false,
+          );
+          _latestSession = reloaded.copyWith(
+            user: reloaded.user.copyWith(
+              level: level,
+              hasCompletedPlacementTest: true,
+              lastPlacementAt: reloaded.user.lastPlacementAt ?? DateTime.now(),
+            ),
+            isNewUser: false,
+          );
+          _sessionUpdates.add(_latestSession);
+        }
       }
     } on FirebaseException catch (e) {
       throw AuthFailure(
@@ -452,12 +508,23 @@ class FirebaseAuthRepository implements AuthRepository {
   }) async {
     final docRef = _usersCollection.doc(firebaseUser.uid);
     final doc = await docRef.get();
+    final isVerified =
+        (firebaseUser.email == null || firebaseUser.email!.trim().isEmpty)
+            ? true
+            : firebaseUser.emailVerified;
 
     if (doc.exists && doc.data() != null) {
-      final profile = SpeakUpUser.fromMap(doc.data()!);
+      final data = doc.data()!;
+      // Routing is governed strictly by Firestore users/{uid}.testCompleted.
+      final isCompleted = data['testCompleted'] == true;
+      final profile = SpeakUpUser.fromMap(data).copyWith(
+        hasCompletedPlacementTest: isCompleted,
+      );
       return AuthSession(
         user: profile,
-        isNewUser: !profile.hasCompletedPlacementTest,
+        isNewUser: !isCompleted,
+        isEmailVerified: isVerified,
+        hasProfile: _isProfileComplete(profile),
       );
     }
 
@@ -466,23 +533,35 @@ class FirebaseAuthRepository implements AuthRepository {
       name: firebaseUser.displayName?.trim().isNotEmpty == true
           ? firebaseUser.displayName!.trim()
           : 'Student',
+      emailOrPhone: firebaseUser.email ?? firebaseUser.phoneNumber ?? '',
       age: 18,
       college: '',
       nativeLanguage: 'Other',
       goal: 'General speaking',
       dailyMinutes: 15,
-      level: treatMissingDocAsNew ? 'Unplaced' : 'Beginner',
+      level: 'Unplaced',
       streak: 0,
       isPremium: false,
       createdAt: DateTime.now(),
-      hasCompletedPlacementTest: !treatMissingDocAsNew,
+      hasCompletedPlacementTest: false,
     );
 
     await docRef.set(
       seededUser.toFirestore(serverTimestamp: FieldValue.serverTimestamp()),
     );
 
-    return AuthSession(user: seededUser, isNewUser: treatMissingDocAsNew);
+    return AuthSession(
+      user: seededUser,
+      isNewUser: true,
+      isEmailVerified: isVerified,
+      hasProfile: _isProfileComplete(seededUser),
+    );
+  }
+
+  bool _isProfileComplete(SpeakUpUser user) {
+    return user.name.trim().length >= 2 &&
+        user.name.trim() != 'Student' &&
+        user.college.trim().length >= 2;
   }
 
   String _mapFirebaseAuthError(FirebaseAuthException error) {

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/errors/app_error_classifier.dart';
+import '../../../core/network/connectivity_service.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../data/server_speech_scoring_service.dart';
 import '../data/speaking_repository_impl.dart';
@@ -50,10 +52,12 @@ enum SpeakingPhase {
 class SpeakingUiState {
   const SpeakingUiState({
     this.phase = SpeakingPhase.idle,
+    this.allTopics = const <SpeakingTopic>[],
     this.topics = const <SpeakingTopic>[],
     this.isLoadingTopics = true,
     this.topicsError,
     this.topicIndex = 0,
+    this.userLevel = 'Unplaced',
     this.locale = SpeechLocaleOption.enIn,
     this.customExpectedSentence,
     this.elapsedSeconds = 0,
@@ -69,10 +73,12 @@ class SpeakingUiState {
   });
 
   final SpeakingPhase phase;
+  final List<SpeakingTopic> allTopics;
   final List<SpeakingTopic> topics;
   final bool isLoadingTopics;
   final String? topicsError;
   final int topicIndex;
+  final String userLevel;
   final SpeechLocaleOption locale;
   final String? customExpectedSentence;
   final int elapsedSeconds;
@@ -98,11 +104,13 @@ class SpeakingUiState {
 
   SpeakingUiState copyWith({
     SpeakingPhase? phase,
+    List<SpeakingTopic>? allTopics,
     List<SpeakingTopic>? topics,
     bool? isLoadingTopics,
     String? topicsError,
     bool clearTopicsError = false,
     int? topicIndex,
+    String? userLevel,
     SpeechLocaleOption? locale,
     String? customExpectedSentence,
     bool clearCustomExpectedSentence = false,
@@ -122,11 +130,13 @@ class SpeakingUiState {
   }) {
     return SpeakingUiState(
       phase: phase ?? this.phase,
+      allTopics: allTopics ?? this.allTopics,
       topics: topics ?? this.topics,
       isLoadingTopics: isLoadingTopics ?? this.isLoadingTopics,
       topicsError:
           clearTopicsError ? null : (topicsError ?? this.topicsError),
       topicIndex: topicIndex ?? this.topicIndex,
+      userLevel: userLevel ?? this.userLevel,
       locale: locale ?? this.locale,
       customExpectedSentence: clearCustomExpectedSentence
           ? null
@@ -148,7 +158,8 @@ class SpeakingUiState {
 }
 
 class SpeakingController extends StateNotifier<SpeakingUiState> {
-  SpeakingController(this._ref) : super(const SpeakingUiState()) {
+  SpeakingController(this._ref, {String userLevel = 'Unplaced'})
+      : super(SpeakingUiState(userLevel: userLevel)) {
     loadTopics();
   }
 
@@ -170,16 +181,38 @@ class SpeakingController extends StateNotifier<SpeakingUiState> {
   PronunciationTtsClient get _tts => _ref.read(pronunciationTtsClientProvider);
 
   Future<void> loadTopics() async {
+    final networkStatus = _ref.read(networkStatusServiceProvider);
     state = state.copyWith(isLoadingTopics: true, clearTopicsError: true);
     try {
-      final topics = await _repo.fetchTopics();
+      final fetched = await _repo.fetchTopics();
       if (!mounted) return;
-      state = state.copyWith(topics: topics, isLoadingTopics: false);
-    } catch (_) {
+      if (fetched.isEmpty) {
+        AppErrorClassifier.logDeveloperHint(
+          'speakingTopics collection is empty. Import topics via /tools to enable guided prompts.',
+        );
+      }
+      final matched = SpeakingTopic.filterForPlacementAndLocale(
+        fetched,
+        userLevel: state.userLevel,
+        localeCode: state.locale.bcp47,
+      );
+      state = state.copyWith(
+        allTopics: fetched,
+        topics: matched,
+        topicIndex: 0,
+        isLoadingTopics: false,
+      );
+    } catch (e, st) {
+      final classified = await AppErrorClassifier.classifyWithConnectivity(
+        e,
+        networkStatus: networkStatus,
+        context: 'SpeakingController.loadTopics',
+        stackTrace: st,
+      );
       if (!mounted) return;
       state = state.copyWith(
         isLoadingTopics: false,
-        topicsError: 'Could not load speaking topics. Check connection and retry.',
+        topicsError: classified.userMessage,
       );
     }
   }
@@ -188,7 +221,17 @@ class SpeakingController extends StateNotifier<SpeakingUiState> {
     if (state.phase == SpeakingPhase.recording || state.locale == locale) {
       return;
     }
-    state = state.copyWith(locale: locale, clearError: true);
+    final reMatched = SpeakingTopic.filterForPlacementAndLocale(
+      state.allTopics,
+      userLevel: state.userLevel,
+      localeCode: locale.bcp47,
+    );
+    state = state.copyWith(
+      locale: locale,
+      topics: state.allTopics.isEmpty ? state.topics : reMatched,
+      topicIndex: 0,
+      clearError: true,
+    );
   }
 
   void setExpectedSentence(String? sentence) {
@@ -438,11 +481,18 @@ class SpeakingController extends StateNotifier<SpeakingUiState> {
     final uid = _ref.read(authStateProvider).valueOrNull?.user.uid ?? '';
     try {
       await _repo.saveSpeechAttempt(uid: uid, result: result);
-    } catch (_) {
+    } catch (e, st) {
+      final classified = await AppErrorClassifier.classifyWithConnectivity(
+        e,
+        networkStatus: _ref.read(networkStatusServiceProvider),
+        context: 'SpeakingController.saveSpeechAttempt',
+        stackTrace: st,
+      );
       if (mounted) {
         state = state.copyWith(
-          errorMessage:
-              'Score calculated, but cloud backup failed. Check your connection.',
+          errorMessage: classified.isOffline
+              ? 'Score calculated, but cloud backup failed while offline.'
+              : 'Score calculated, but cloud backup failed. Please try again later.',
         );
       }
     }
@@ -507,5 +557,6 @@ class SpeakingController extends StateNotifier<SpeakingUiState> {
 
 final speakingControllerProvider =
     StateNotifierProvider<SpeakingController, SpeakingUiState>((ref) {
-  return SpeakingController(ref);
+  final level = ref.watch(authStateProvider).valueOrNull?.user.level ?? 'Unplaced';
+  return SpeakingController(ref, userLevel: level);
 });

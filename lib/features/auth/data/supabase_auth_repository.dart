@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/supabase/supabase_bootstrap.dart';
@@ -17,6 +18,8 @@ class SupabaseAuthRepository implements AuthRepository {
       StreamController<AuthSession?>.broadcast();
   AuthSession? _latestSession;
 
+  String? get _webRedirectUrl => kIsWeb ? Uri.base.origin : null;
+
   @override
   AuthSession? get currentSession => _latestSession;
 
@@ -33,12 +36,41 @@ class SupabaseAuthRepository implements AuthRepository {
         return;
       }
 
+      var effectiveUser = authUser;
       try {
-        final session = await _loadOrSeedUserSession(authUser);
+        final refreshed = await _client.auth.getUser();
+        if (refreshed.user != null) {
+          effectiveUser = refreshed.user!;
+        }
+      } on AuthException catch (e) {
+        final lower = e.message.toLowerCase();
+        final code = e.code?.toLowerCase() ?? '';
+        final missingAccount = code == 'user_not_found' ||
+            code == 'session_not_found' ||
+            e.statusCode == '401' ||
+            e.statusCode == '403' ||
+            e.statusCode == '404' ||
+            lower.contains('does not exist') ||
+            lower.contains('sub claim') ||
+            lower.contains('user not found');
+        if (missingAccount) {
+          try {
+            await _client.auth.signOut();
+          } catch (_) {}
+          _latestSession = null;
+          if (!controller.isClosed) controller.add(null);
+          return;
+        }
+      } catch (_) {
+        // Keep cached session if network/server is temporarily unreachable.
+      }
+
+      try {
+        final session = await _loadOrSeedUserSession(effectiveUser);
         _latestSession = session;
         if (!controller.isClosed) controller.add(session);
       } catch (_) {
-        final fallback = _sessionFromMetadata(authUser, hasProfile: false);
+        final fallback = _sessionFromMetadata(effectiveUser, hasProfile: false);
         _latestSession = fallback;
         if (!controller.isClosed) controller.add(fallback);
       }
@@ -95,6 +127,7 @@ class SupabaseAuthRepository implements AuthRepository {
       final session = await _loadOrSeedUserSession(user);
       _latestSession = session;
       _sessionUpdates.add(session);
+      unawaited(_recordLoginEvent(session.user, loginMethod: 'password'));
       return session;
     } on AuthException catch (e) {
       throw _mapSupabaseAuthException(e);
@@ -143,6 +176,7 @@ class SupabaseAuthRepository implements AuthRepository {
               email: trimmedIdentifier,
               password: request.password,
               data: metadata,
+              emailRedirectTo: _webRedirectUrl,
             )
           : await _client.auth.signUp(
               phone: _normalizePhone(trimmedIdentifier),
@@ -191,6 +225,18 @@ class SupabaseAuthRepository implements AuthRepository {
         newUser,
         deleteAuthOnFailure: true,
       );
+      unawaited(
+        _upsertRegisteredRecord(
+          verifiedUser,
+          authProvider: isEmail ? 'email' : 'phone',
+        ),
+      );
+      unawaited(
+        _recordLoginEvent(
+          verifiedUser,
+          loginMethod: isEmail ? 'register_email' : 'register_phone',
+        ),
+      );
 
       final isVerified = !isEmail || _isUserEmailVerified(authUser);
       final session = AuthSession(
@@ -219,7 +265,10 @@ class SupabaseAuthRepository implements AuthRepository {
   @override
   Future<AuthSession> signInWithGoogle() async {
     try {
-      final launched = await _client.auth.signInWithOAuth(OAuthProvider.google);
+      final launched = await _client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: _webRedirectUrl,
+      );
       if (!launched) {
         throw const AuthFailure(
           'Could not start Google Sign-In. Check Supabase OAuth settings.',
@@ -236,6 +285,8 @@ class SupabaseAuthRepository implements AuthRepository {
       final session = await _loadOrSeedUserSession(currentUser);
       _latestSession = session;
       _sessionUpdates.add(session);
+      unawaited(_upsertRegisteredRecord(session.user, authProvider: 'google'));
+      unawaited(_recordLoginEvent(session.user, loginMethod: 'google'));
       return session;
     } on AuthException catch (e) {
       throw _mapSupabaseAuthException(e);
@@ -254,7 +305,10 @@ class SupabaseAuthRepository implements AuthRepository {
   @override
   Future<void> sendPasswordResetEmail(String email) async {
     try {
-      await _client.auth.resetPasswordForEmail(email.trim());
+      await _client.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: _webRedirectUrl,
+      );
     } on AuthException catch (e) {
       throw _mapSupabaseAuthException(e);
     } catch (e) {
@@ -281,6 +335,7 @@ class SupabaseAuthRepository implements AuthRepository {
       await _client.auth.resend(
         type: OtpType.signup,
         email: trimmed,
+        emailRedirectTo: _webRedirectUrl,
       );
     } on AuthException catch (e) {
       throw _mapSupabaseAuthException(e);
@@ -292,6 +347,145 @@ class SupabaseAuthRepository implements AuthRepository {
         );
       }
       throw AuthFailure('Could not resend verification email: $e');
+    }
+  }
+
+  @override
+  Future<AuthSession> verifyEmailOtp({
+    required String email,
+    required String code,
+  }) async {
+    final trimmedEmail = email.trim();
+    final cleanCode = code.trim().replaceAll(RegExp(r'\s+'), '');
+    if (!AuthValidators.isValidEmail(trimmedEmail)) {
+      throw const AuthFailure(
+        'Please enter a valid email address.',
+        code: 'invalid-email',
+      );
+    }
+    if (cleanCode.length < 6) {
+      throw const AuthFailure(
+        'Enter the 6-digit verification code from your email.',
+        code: 'invalid-otp',
+      );
+    }
+
+    try {
+      AuthResponse response;
+      try {
+        response = await _client.auth.verifyOTP(
+          type: OtpType.signup,
+          email: trimmedEmail,
+          token: cleanCode,
+        );
+      } on AuthException {
+        response = await _client.auth.verifyOTP(
+          type: OtpType.email,
+          email: trimmedEmail,
+          token: cleanCode,
+        );
+      }
+      final user = response.user ?? _client.auth.currentUser;
+      if (user == null) {
+        throw const AuthFailure(
+          'Invalid or expired verification code. Try resending.',
+          code: 'invalid-otp',
+        );
+      }
+      final session = await _loadOrSeedUserSession(user);
+      _latestSession = session;
+      _sessionUpdates.add(session);
+      return session;
+    } on AuthException catch (e) {
+      throw _mapSupabaseAuthException(e);
+    } catch (e) {
+      if (e is AuthFailure) rethrow;
+      if (_isNetworkError(e)) {
+        throw const AuthFailure(
+          'No internet connection. Check your network and try again.',
+          code: 'network-request-failed',
+        );
+      }
+      throw AuthFailure('Verification failed: $e');
+    }
+  }
+
+  @override
+  Future<void> sendLoginOtp(String email) async {
+    final trimmed = email.trim();
+    if (!AuthValidators.isValidEmail(trimmed)) {
+      throw const AuthFailure(
+        'Please enter a valid email address.',
+        code: 'invalid-email',
+      );
+    }
+    try {
+      await _client.auth.signInWithOtp(
+        email: trimmed,
+        emailRedirectTo: _webRedirectUrl,
+        shouldCreateUser: false,
+      );
+    } on AuthException catch (e) {
+      throw _mapSupabaseAuthException(e);
+    } catch (e) {
+      if (_isNetworkError(e)) {
+        throw const AuthFailure(
+          'No internet connection. Check your network and try again.',
+          code: 'network-request-failed',
+        );
+      }
+      throw AuthFailure('Could not send login code: $e');
+    }
+  }
+
+  @override
+  Future<AuthSession> verifyLoginOtp({
+    required String email,
+    required String code,
+  }) async {
+    final trimmedEmail = email.trim();
+    final cleanCode = code.trim().replaceAll(RegExp(r'\s+'), '');
+    if (!AuthValidators.isValidEmail(trimmedEmail)) {
+      throw const AuthFailure(
+        'Please enter a valid email address.',
+        code: 'invalid-email',
+      );
+    }
+    if (cleanCode.length < 6) {
+      throw const AuthFailure(
+        'Enter the 6-digit login code sent to your email.',
+        code: 'invalid-otp',
+      );
+    }
+    try {
+      final response = await _client.auth.verifyOTP(
+        type: OtpType.email,
+        email: trimmedEmail,
+        token: cleanCode,
+      );
+      final cleanUser = response.user ?? _client.auth.currentUser;
+      if (cleanUser == null) {
+        throw const AuthFailure(
+          'Invalid or expired login code. Request a new code.',
+          code: 'invalid-otp',
+        );
+      }
+      final session = await _loadOrSeedUserSession(cleanUser);
+      _latestSession = session;
+      _sessionUpdates.add(session);
+      unawaited(_recordLoginEvent(session.user, loginMethod: 'email_otp'));
+      return session;
+    } on AuthException catch (e) {
+      throw _mapSupabaseAuthException(e);
+    } catch (e) {
+      if (e is AuthFailure) rethrow;
+      if (_isNetworkError(e)) {
+        throw const AuthFailure(
+          'No internet connection. Check your network and try again.',
+          code: 'network-request-failed',
+        );
+      }
+      throw AuthFailure('Code login failed: $e');
     }
   }
 
@@ -341,6 +535,7 @@ class SupabaseAuthRepository implements AuthRepository {
       profile,
       deleteAuthOnFailure: false,
     );
+    unawaited(_upsertRegisteredRecord(verifiedUser, authProvider: 'email'));
 
     try {
       await _client.auth.updateUser(
@@ -458,6 +653,7 @@ class SupabaseAuthRepository implements AuthRepository {
   @override
   Future<void> updateUserProfile(SpeakUpUser updatedUser) async {
     await _upsertProfileBestEffort(updatedUser);
+    unawaited(_upsertRegisteredRecord(updatedUser, authProvider: 'email'));
 
     try {
       await _client.auth.updateUser(
@@ -651,12 +847,26 @@ class SupabaseAuthRepository implements AuthRepository {
     } catch (_) {}
 
     if (row != null) {
-      final reconciled = _userFromProfileRow(
+      var reconciled = _userFromProfileRow(
         row,
         authUser,
         placedLevelFromTests: placedLevelFromTests,
         latestPlacementAt: latestPlacementAt,
       );
+      if (!reconciled.isPremium) {
+        try {
+          final paidOrder = await _client
+              .from('payment_orders')
+              .select('id')
+              .eq('uid', authUser.id)
+              .eq('status', 'paid')
+              .limit(1)
+              .maybeSingle();
+          if (paidOrder != null) {
+            reconciled = reconciled.copyWith(isPremium: true);
+          }
+        } catch (_) {}
+      }
       if (_needsProfileRepair(row, reconciled)) {
         await _upsertProfileBestEffort(reconciled);
       }
@@ -735,7 +945,7 @@ class SupabaseAuthRepository implements AuthRepository {
       'daily_minutes': user.dailyMinutes,
       'level': user.level,
       'streak': user.streak,
-      'is_premium': user.isPremium,
+      if (user.isPremium) 'is_premium': true,
       'notification_hour': user.notificationHour,
       'notification_minute': user.notificationMinute,
       if (user.photoUrl != null) 'photo_url': user.photoUrl,
@@ -790,6 +1000,62 @@ class SupabaseAuthRepository implements AuthRepository {
       await _upsertProfileStrict(user);
     } catch (_) {
       // Keep auth functional even if network or table is temporarily unavailable.
+    }
+  }
+
+  Future<void> _upsertRegisteredRecord(
+    SpeakUpUser user, {
+    required String authProvider,
+  }) async {
+    try {
+      final authUser = _client.auth.currentUser;
+      final email = authUser?.email?.trim() ??
+          (user.emailOrPhone.contains('@') ? user.emailOrPhone.trim() : '');
+      final phone = authUser?.phone?.trim() ??
+          (!user.emailOrPhone.contains('@') ? user.emailOrPhone.trim() : '');
+      await _client.from('registered').upsert(<String, dynamic>{
+        'uid': user.uid,
+        'name': user.name,
+        'email': email,
+        'phone': phone,
+        'email_or_phone': user.emailOrPhone,
+        'age': user.age,
+        'college': user.college,
+        'native_language': user.nativeLanguage,
+        'goal': user.goal,
+        'daily_minutes': user.dailyMinutes,
+        'level': user.level,
+        if (user.isPremium) 'is_premium': true,
+        'auth_provider': authProvider,
+        'registered_at': user.createdAt.toUtc().toIso8601String(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'uid');
+    } catch (_) {
+      // Non-blocking table sync if DB migration hasn't been applied yet.
+    }
+  }
+
+  Future<void> _recordLoginEvent(
+    SpeakUpUser user, {
+    required String loginMethod,
+  }) async {
+    try {
+      final authUser = _client.auth.currentUser;
+      final email = authUser?.email?.trim() ??
+          (user.emailOrPhone.contains('@') ? user.emailOrPhone.trim() : '');
+      final phone = authUser?.phone?.trim() ??
+          (!user.emailOrPhone.contains('@') ? user.emailOrPhone.trim() : '');
+      await _client.from('login').insert(<String, dynamic>{
+        'uid': user.uid,
+        'name': user.name,
+        'email': email,
+        'phone': phone,
+        'email_or_phone': user.emailOrPhone,
+        'login_method': loginMethod,
+        'logged_in_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    } catch (_) {
+      // Non-blocking table sync if DB migration hasn't been applied yet.
     }
   }
 
@@ -968,10 +1234,20 @@ class SupabaseAuthRepository implements AuthRepository {
         code: 'invalid-credential',
       );
     }
-    if (lower.contains('user not found') || code == 'user_not_found') {
+    if (lower.contains('user not found') ||
+        code == 'user_not_found' ||
+        lower.contains('signups not allowed for otp')) {
       return const AuthFailure(
-        'No account found with these credentials. Please register first.',
+        'No account found with this email. Please register first.',
         code: 'user-not-found',
+      );
+    }
+    if (lower.contains('token has expired') ||
+        lower.contains('otp_expired') ||
+        code == 'otp_expired') {
+      return const AuthFailure(
+        'This verification code has expired. Tap Resend to get a new one.',
+        code: 'otp-expired',
       );
     }
     if (lower.contains('email not confirmed') ||
@@ -1000,6 +1276,13 @@ class SupabaseAuthRepository implements AuthRepository {
       return const AuthFailure(
         'Choose a stronger password (at least 8 characters).',
         code: 'weak-password',
+      );
+    }
+    if (lower.contains('email rate limit') ||
+        code == 'over_email_send_rate_limit') {
+      return const AuthFailure(
+        'Supabase free email limit (~2 emails/hour) reached. Wait a bit, or turn off "Confirm email" / set Custom SMTP in Supabase Dashboard -> Authentication -> Providers -> Email.',
+        code: 'over-email-send-rate-limit',
       );
     }
     if (lower.contains('rate limit') ||

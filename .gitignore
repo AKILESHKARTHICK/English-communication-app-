@@ -57,3 +57,11 @@ app.*.map.json
 # Local environment secrets
 .env
 .env.*
+
+# Admin tool dependencies & Firebase service account keys (never commit)
+tools/node_modules/
+tools/serviceAccountKey.json
+tools/keys/
+**/*service-account*.json
+**/*serviceAccount*.json
+**/*firebase-adminsdk*.json

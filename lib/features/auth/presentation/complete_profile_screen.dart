@@ -50,9 +50,13 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
     _ageController.text = user.age.toString();
     if (AuthOptions.nativeLanguages.contains(user.nativeLanguage)) {
       _nativeLanguage = user.nativeLanguage;
+    } else {
+      _nativeLanguage ??= AuthOptions.nativeLanguages.first;
     }
     if (AuthOptions.goals.contains(user.goal)) {
       _goal = user.goal;
+    } else {
+      _goal ??= AuthOptions.goals.first;
     }
     if (AuthOptions.dailyMinuteChoices.contains(user.dailyMinutes)) {
       _dailyMinutes = user.dailyMinutes;

@@ -81,7 +81,7 @@ function parseCsv(text) {
   });
 }
 
-function normalizeRow(table, row) {
+function normalizeRow(table, row, index = 0, meta = {}) {
   switch (table) {
     case "lessons":
       return {
@@ -99,6 +99,14 @@ function normalizeRow(table, row) {
           ? JSON.parse(options)
           : options.split("|").map((s) => s.trim());
       }
+      const audioText =
+        row.audio_text ?? row.audioText ?? null;
+      const isPlacementRaw = row.is_placement ?? row.isPlacement;
+      const isPlacement =
+        isPlacementRaw === undefined
+          ? meta.test === "placement"
+          : isPlacementRaw === true ||
+            String(isPlacementRaw).toLowerCase() === "true";
       return {
         id: String(row.id),
         section: String(row.section),
@@ -106,12 +114,10 @@ function normalizeRow(table, row) {
         options,
         correct_index: Number(row.correct_index ?? row.correctIndex),
         explanation: String(row.explanation ?? ""),
-        marks: Number(row.marks ?? 2),
-        is_placement:
-          row.is_placement === true ||
-          row.isPlacement === true ||
-          String(row.is_placement ?? row.isPlacement).toLowerCase() === "true",
-        order_index: Number(row.order_index ?? row.orderIndex ?? 0),
+        marks: Number(row.marks ?? 1),
+        audio_text: audioText ? String(audioText) : null,
+        is_placement: isPlacement,
+        order_index: Number(row.order_index ?? row.orderIndex ?? index),
       };
     }
     case "speaking_topics":
@@ -196,16 +202,23 @@ async function main() {
   }
 
   const raw = fs.readFileSync(fullPath, "utf8");
-  const records = fullPath.toLowerCase().endsWith(".csv")
+  const parsed = fullPath.toLowerCase().endsWith(".csv")
     ? parseCsv(raw)
     : JSON.parse(raw);
+  const records = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.questions)
+      ? parsed.questions
+      : null;
 
   if (!Array.isArray(records) || records.length === 0) {
     console.error("Input file must contain a non-empty array or CSV rows.");
     process.exit(1);
   }
 
-  const rows = records.map((r) => normalizeRow(table, r));
+  const meta =
+    parsed && !Array.isArray(parsed) && typeof parsed === "object" ? parsed : {};
+  const rows = records.map((r, idx) => normalizeRow(table, r, idx, meta));
   const res = await fetch(`${baseUrl}/rest/v1/${table}`, {
     method: "POST",
     headers: {

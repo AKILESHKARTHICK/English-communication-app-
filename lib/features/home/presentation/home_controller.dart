@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/errors/app_error_classifier.dart';
+import '../../../core/network/connectivity_service.dart';
 import '../../../core/notifications/notification_models.dart';
 import '../../../core/notifications/notification_permission_dialog.dart';
 import '../../../core/utils/server_clock.dart';
+import '../../auth/domain/auth_user.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../test/data/mcq_repository_impl.dart';
 import '../../test/domain/mcq_question.dart';
@@ -50,34 +53,62 @@ class HomeController extends StateNotifier<AsyncValue<HomeDashboardData>> {
   final String userLevel;
   final int dailyMinutes;
 
-  HomeRepository get _homeRepo => ref.read(homeRepositoryProvider);
-  Future<DateTime> Function() get _serverIstNow =>
+  late final HomeRepository _homeRepo = ref.read(homeRepositoryProvider);
+  late final Future<DateTime> Function() _serverIstNow =
       ref.read(serverIstNowProvider);
-  DateTime get _fallbackNow => ref.read(currentDateProvider)();
+  late final DateTime Function() _fallbackNow = ref.read(currentDateProvider);
 
   Future<DateTime> _resolveTodayIst() async {
     try {
       return await _serverIstNow();
     } catch (_) {
-      return _fallbackNow;
+      return _fallbackNow();
     }
   }
 
   Future<void> load() async {
+    final userSnapshot = ref.read(authStateProvider).valueOrNull?.user;
+    final networkStatus = ref.read(networkStatusServiceProvider);
+    final mcqRepo = ref.read(mcqRepositoryProvider);
+    final notifService = ref.read(notificationServiceProvider);
+    // Touch late final fields synchronously before any async gap so Riverpod
+    // dependency rebuilds cannot trigger `!_didChangeDependency`.
+    final homeRepo = _homeRepo;
+    final resolveIst = _serverIstNow;
+    final fallbackNow = _fallbackNow;
+
     state = const AsyncValue.loading();
     try {
-      final todayIst = await _resolveTodayIst();
-      final latestTest =
-          await ref.read(mcqRepositoryProvider).fetchLatestTestResult(uid);
-      final lessons = await _homeRepo.fetchLessons(
+      DateTime todayIst;
+      try {
+        todayIst = await resolveIst();
+      } catch (_) {
+        todayIst = fallbackNow();
+      }
+      final latestTest = await mcqRepo.fetchLatestTestResult(uid);
+      final lessons = await homeRepo.fetchLessons(
         uid,
         userLevel: userLevel,
         sectionScores: latestTest?.sectionScores,
       );
-      final challenge =
-          await _homeRepo.fetchDailyChallenge(todayIst, uid: uid);
+      if (lessons.isEmpty) {
+        AppErrorClassifier.logDeveloperHint(
+          'lessons collection is empty. Import real lessons via /tools to populate the learning path.',
+        );
+      }
+      DailyChallenge? challenge;
+      try {
+        challenge = await homeRepo.fetchDailyChallenge(todayIst, uid: uid);
+      } catch (e, st) {
+        await AppErrorClassifier.classifyWithConnectivity(
+          e,
+          networkStatus: networkStatus,
+          context: 'HomeController.fetchDailyChallenge',
+          stackTrace: st,
+        );
+      }
 
-      final plan = await _homeRepo.fetchOrCreateDailyPlan(
+      final plan = await homeRepo.fetchOrCreateDailyPlan(
         uid: uid,
         date: todayIst,
         latestTest: latestTest,
@@ -87,10 +118,22 @@ class HomeController extends StateNotifier<AsyncValue<HomeDashboardData>> {
         dailyMinutes: dailyMinutes,
       );
 
-      final (leaderboard, userRank) =
-          await _homeRepo.fetchLeaderboardPreview(uid);
+      var leaderboard = const <LeaderboardEntry>[];
+      int? userRank;
+      try {
+        final lb = await homeRepo.fetchLeaderboardPreview(uid);
+        leaderboard = lb.$1;
+        userRank = lb.$2;
+      } catch (e, st) {
+        await AppErrorClassifier.classifyWithConnectivity(
+          e,
+          networkStatus: networkStatus,
+          context: 'HomeController.fetchLeaderboardPreview',
+          stackTrace: st,
+        );
+      }
 
-      final streakCheck = await _homeRepo.applyStreakTransaction(
+      final streakCheck = await homeRepo.applyStreakTransaction(
         uid: uid,
         todayIst: todayIst,
         isPlanFullyComplete: plan.isFullyCompleted,
@@ -112,13 +155,27 @@ class HomeController extends StateNotifier<AsyncValue<HomeDashboardData>> {
         lastStreakDate: streakCheck.lastCompletedDate,
       );
       state = AsyncValue.data(dashboardData);
-      await _syncNotifications(dashboardData);
-      if (uid.isNotEmpty) {
-        await ref.read(notificationServiceProvider).syncUserToken(uid);
+      try {
+        await _syncNotifications(
+          dashboardData,
+          userSnapshot: userSnapshot,
+          notifService: notifService,
+        );
+        if (uid.isNotEmpty) {
+          await notifService.syncUserToken(uid);
+        }
+      } catch (_) {
+        // Notification setup/token sync is non-fatal for the dashboard.
       }
     } catch (e, st) {
+      final classified = await AppErrorClassifier.classifyWithConnectivity(
+        e,
+        networkStatus: networkStatus,
+        context: 'HomeController.load',
+        stackTrace: st,
+      );
       if (!mounted) return;
-      state = AsyncValue.error(e, st);
+      state = AsyncValue.error(classified, st);
     }
   }
 
@@ -336,25 +393,35 @@ class HomeController extends StateNotifier<AsyncValue<HomeDashboardData>> {
     }
   }
 
-  Future<void> _syncNotifications(HomeDashboardData data) async {
-    final user = ref.read(authStateProvider).valueOrNull?.user;
+  Future<void> _syncNotifications(
+    HomeDashboardData data, {
+    SpeakUpUser? userSnapshot,
+    NotificationService? notifService,
+  }) async {
+    final user = userSnapshot ?? ref.read(authStateProvider).valueOrNull?.user;
     final pendingLesson = data.lessons
         .where((u) => u.isUnlocked && !u.isCompleted)
         .firstOrNull;
     final pendingTasks = data.plan.tasks.where((t) => !t.isCompleted).length;
 
-    await ref.read(notificationServiceProvider).syncReminders(
-      ReminderSyncRequest(
-        uid: uid,
-        hour: user?.notificationHour ?? 8,
-        minute: user?.notificationMinute ?? 0,
-        streak: data.streak,
-        isPlanCompleteToday: data.plan.isFullyCompleted,
-        pendingLessonTitle: pendingLesson?.title,
-        pendingTaskCount: pendingTasks,
-      ),
-      nowOverride: _fallbackNow,
-    );
+    final service = notifService ?? ref.read(notificationServiceProvider);
+    if (service == null) return;
+    try {
+      await service.syncReminders(
+        ReminderSyncRequest(
+          uid: uid,
+          hour: user?.notificationHour ?? 8,
+          minute: user?.notificationMinute ?? 0,
+          streak: data.streak,
+          isPlanCompleteToday: data.plan.isFullyCompleted,
+          pendingLessonTitle: pendingLesson?.title,
+          pendingTaskCount: pendingTasks,
+        ),
+        nowOverride: _fallbackNow(),
+      );
+    } catch (_) {
+      // Reminder scheduling is non-fatal when local plugins/Firebase are uninitialized.
+    }
   }
 
   Future<void> completeDailyChallenge() async {

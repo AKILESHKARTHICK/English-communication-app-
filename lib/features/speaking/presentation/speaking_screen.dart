@@ -113,36 +113,10 @@ class SpeakingScreen extends ConsumerWidget {
     SpeakingController controller,
     String? initialValue,
   ) async {
-    final textController = TextEditingController(text: initialValue ?? '');
     final updated = await showDialog<String?>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Expected sentence to practice'),
-        content: TextField(
-          key: const Key('expected_sentence_text_field'),
-          controller: textController,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            hintText: 'Enter an exact sentence to compare your speech against',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(''),
-            child: const Text('Clear'),
-          ),
-          FilledButton(
-            key: const Key('save_expected_sentence_button'),
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(textController.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+      builder: (_) => _ExpectedSentenceDialog(initialValue: initialValue ?? ''),
     );
-    textController.dispose();
     if (updated != null) {
       controller.setExpectedSentence(updated);
     }
@@ -171,6 +145,9 @@ class SpeakingScreen extends ConsumerWidget {
     final topic = state.currentTopic;
     final isRecording = state.phase == SpeakingPhase.recording;
     final isScoring = state.phase == SpeakingPhase.scoring;
+    final hasPracticeTarget =
+        topic != null || state.activeExpectedSentence != null;
+    final canTapMic = !isScoring && (isRecording || hasPracticeTarget);
     final displaySeconds = isRecording
         ? state.elapsedSeconds
         : (topic?.targetSeconds ?? 90);
@@ -249,21 +226,49 @@ class SpeakingScreen extends ConsumerWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.tealContainer,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          "Today's topic",
-                          style: textTheme.labelMedium?.copyWith(
-                            color: AppColors.onTealContainer,
-                            fontWeight: FontWeight.w600,
-                          ),
+                      Flexible(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.tealContainer,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                "Today's topic",
+                                style: textTheme.labelMedium?.copyWith(
+                                  color: AppColors.onTealContainer,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (topic != null)
+                              Container(
+                                key: const Key('speaking_topic_match_badge'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryContainer,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '${topic.level} • ${state.locale.bcp47}',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: AppColors.onPrimaryContainer,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                       TextButton.icon(
@@ -315,7 +320,7 @@ class SpeakingScreen extends ConsumerWidget {
                     )
                   else if (topic == null)
                     Text(
-                      'No speaking topics published yet. Import topics via /tools to start practicing.',
+                      'Speaking topics are being updated. Please check back soon.',
                       key: const Key('speaking_topic_title'),
                       style: textTheme.bodyLarge?.copyWith(
                         color: AppColors.textSecondary,
@@ -476,47 +481,52 @@ class SpeakingScreen extends ConsumerWidget {
                   onTap: controller.stopAndScore,
                 ),
                 const SizedBox(width: 24),
-                Material(
-                  color: isRecording ? AppColors.error : AppColors.accentTeal,
-                  shape: const CircleBorder(),
-                  elevation: 0,
-                  child: InkWell(
-                    key: const Key('speaking_mic_button'),
-                    customBorder: const CircleBorder(),
-                    onTap: isScoring
-                        ? null
-                        : () => _handleMicTap(context, ref, state),
-                    child: Container(
-                      width: 96,
-                      height: 96,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: (isRecording
-                                    ? AppColors.error
-                                    : AppColors.accentTeal)
-                                .withValues(alpha: 0.35),
-                            blurRadius: 24,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
-                      ),
-                      child: isScoring
-                          ? const Center(
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
+                Opacity(
+                  opacity: canTapMic ? 1.0 : 0.45,
+                  child: Material(
+                    color: isRecording ? AppColors.error : AppColors.accentTeal,
+                    shape: const CircleBorder(),
+                    elevation: 0,
+                    child: InkWell(
+                      key: const Key('speaking_mic_button'),
+                      customBorder: const CircleBorder(),
+                      onTap: canTapMic
+                          ? () => _handleMicTap(context, ref, state)
+                          : null,
+                      child: Container(
+                        width: 96,
+                        height: 96,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: (isRecording
+                                      ? AppColors.error
+                                      : AppColors.accentTeal)
+                                  .withValues(
+                                alpha: canTapMic ? 0.35 : 0.12,
                               ),
-                            )
-                          : Icon(
-                              isRecording
-                                  ? Icons.stop_rounded
-                                  : Icons.mic_rounded,
-                              size: 40,
-                              color: isRecording
-                                  ? Colors.white
-                                  : AppColors.onAccentTeal,
+                              blurRadius: 24,
+                              offset: const Offset(0, 8),
                             ),
+                          ],
+                        ),
+                        child: isScoring
+                            ? const Center(
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Icon(
+                                isRecording
+                                    ? Icons.stop_rounded
+                                    : Icons.mic_rounded,
+                                size: 40,
+                                color: isRecording
+                                    ? Colors.white
+                                    : AppColors.onAccentTeal,
+                              ),
+                      ),
                     ),
                   ),
                 ),
@@ -535,9 +545,12 @@ class SpeakingScreen extends ConsumerWidget {
             Text(
               isScoring
                   ? 'Scoring your speaking...'
-                  : (isRecording
+                  : isRecording
                       ? 'Listening... tap mic or Stop to finish'
-                      : 'Tap to record'),
+                      : hasPracticeTarget
+                          ? 'Tap to record'
+                          : 'Enter a target sentence above or wait for topics to load.',
+              key: const Key('speaking_mic_status_text'),
               textAlign: TextAlign.center,
               style: textTheme.bodyLarge?.copyWith(
                 color: AppColors.textSecondary,
@@ -670,6 +683,56 @@ class _PermissionDeniedBanner extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ExpectedSentenceDialog extends StatefulWidget {
+  const _ExpectedSentenceDialog({required this.initialValue});
+
+  final String initialValue;
+
+  @override
+  State<_ExpectedSentenceDialog> createState() =>
+      _ExpectedSentenceDialogState();
+}
+
+class _ExpectedSentenceDialogState extends State<_ExpectedSentenceDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialValue,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Text('Expected sentence to practice'),
+      content: TextField(
+        key: const Key('expected_sentence_text_field'),
+        controller: _controller,
+        maxLines: 3,
+        decoration: const InputDecoration(
+          hintText: 'Enter an exact sentence to compare your speech against',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(''),
+          child: const Text('Clear'),
+        ),
+        FilledButton(
+          key: const Key('save_expected_sentence_button'),
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }

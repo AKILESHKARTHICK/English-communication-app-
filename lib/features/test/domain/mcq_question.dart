@@ -1,3 +1,5 @@
+import 'dart:math';
+
 /// Supported skill sections for SpeakUp MCQ assessments and lesson quizzes.
 enum McqSection {
   pronunciation('pronunciation', 'Pronunciation', 'Choose the right sound:'),
@@ -31,6 +33,7 @@ class McqQuestion {
     required this.correctIndex,
     required this.explanation,
     required this.marks,
+    this.audioText,
   });
 
   final String id;
@@ -40,11 +43,14 @@ class McqQuestion {
   final int correctIndex;
   final String explanation;
   final int marks;
+  final String? audioText;
 
   factory McqQuestion.fromJson(Map<String, dynamic> json) {
     final rawOptions = (json['options'] as List<dynamic>? ?? const <dynamic>[])
         .map((e) => e.toString())
         .toList();
+    final rawAudio =
+        (json['audioText'] ?? json['audio_text'])?.toString().trim();
 
     return McqQuestion(
       id: (json['id'] as String?) ?? '',
@@ -54,6 +60,7 @@ class McqQuestion {
       correctIndex: (json['correctIndex'] as num?)?.toInt() ?? 0,
       explanation: (json['explanation'] as String?) ?? '',
       marks: (json['marks'] as num?)?.toInt() ?? 1,
+      audioText: (rawAudio != null && rawAudio.isNotEmpty) ? rawAudio : null,
     );
   }
 
@@ -66,6 +73,43 @@ class McqQuestion {
       'correctIndex': correctIndex,
       'explanation': explanation,
       'marks': marks,
+      if (audioText != null && audioText!.isNotEmpty) 'audioText': audioText,
     };
+  }
+}
+
+/// Orders placement questions by section (`pronunciation`, `speaking`,
+/// `grammar`, `vocabulary`, `listening`), shuffles questions within each section,
+/// and preserves every question's option order intact.
+abstract final class PlacementQuestionOrderer {
+  static const List<McqSection> sectionSequence = <McqSection>[
+    McqSection.pronunciation,
+    McqSection.speaking,
+    McqSection.grammar,
+    McqSection.vocabulary,
+    McqSection.listening,
+  ];
+
+  static List<McqQuestion> orderAndShuffleBySection(
+    List<McqQuestion> raw, {
+    Random? random,
+  }) {
+    if (raw.isEmpty) return const <McqQuestion>[];
+    final rng = random ?? Random();
+    final buckets = <McqSection, List<McqQuestion>>{
+      for (final section in sectionSequence) section: <McqQuestion>[],
+    };
+
+    for (final question in raw) {
+      buckets[question.section]?.add(question);
+    }
+
+    final ordered = <McqQuestion>[];
+    for (final section in sectionSequence) {
+      final list = buckets[section]!;
+      list.shuffle(rng);
+      ordered.addAll(list);
+    }
+    return List<McqQuestion>.unmodifiable(ordered);
   }
 }

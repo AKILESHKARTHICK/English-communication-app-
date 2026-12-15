@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:speakup/core/constants/app_constants.dart';
+import 'package:speakup/core/network/connectivity_service.dart';
 import 'package:speakup/core/router/app_router.dart';
 import 'package:speakup/features/auth/domain/auth_repository.dart';
 import 'package:speakup/features/auth/domain/auth_user.dart';
@@ -17,6 +20,10 @@ import 'package:speakup/features/test/presentation/mcq_test_screen.dart';
 class _ControlledTestAuthRepo implements AuthRepository {
   AuthSession? _session;
   String? lastResentEmail;
+  String? lastVerifiedOtpEmail;
+  String? lastVerifiedOtpCode;
+  String? lastLoginOtpEmail;
+  String? lastVerifiedLoginOtpCode;
   SpeakUpUser? lastCompletedProfile;
 
   @override
@@ -64,6 +71,69 @@ class _ControlledTestAuthRepo implements AuthRepository {
   @override
   Future<void> resendVerificationEmail(String email) async {
     lastResentEmail = email;
+  }
+
+  @override
+  Future<AuthSession> verifyEmailOtp({
+    required String email,
+    required String code,
+  }) async {
+    lastVerifiedOtpEmail = email;
+    lastVerifiedOtpCode = code;
+    _session = AuthSession(
+      user: SpeakUpUser(
+        uid: 'u1',
+        name: 'Kiran Kumar',
+        emailOrPhone: email,
+        age: 21,
+        college: 'Anna University',
+        nativeLanguage: 'Tamil',
+        goal: 'Interview',
+        dailyMinutes: 30,
+        level: 'Unplaced',
+        streak: 0,
+        isPremium: false,
+        createdAt: DateTime(2026, 12, 10),
+      ),
+      isNewUser: true,
+      isEmailVerified: true,
+      hasProfile: true,
+    );
+    return _session!;
+  }
+
+  @override
+  Future<void> sendLoginOtp(String email) async {
+    lastLoginOtpEmail = email;
+  }
+
+  @override
+  Future<AuthSession> verifyLoginOtp({
+    required String email,
+    required String code,
+  }) async {
+    lastVerifiedLoginOtpCode = code;
+    _session = AuthSession(
+      user: SpeakUpUser(
+        uid: 'u1',
+        name: 'Kiran Kumar',
+        emailOrPhone: email,
+        age: 21,
+        college: 'Anna University',
+        nativeLanguage: 'Tamil',
+        goal: 'Interview',
+        dailyMinutes: 30,
+        level: 'Beginner',
+        streak: 1,
+        isPremium: false,
+        createdAt: DateTime(2026, 12, 10),
+        hasCompletedPlacementTest: true,
+      ),
+      isNewUser: false,
+      isEmailVerified: true,
+      hasProfile: true,
+    );
+    return _session!;
   }
 
   @override
@@ -166,6 +236,7 @@ void main() {
       expect(find.text('Verify your email'), findsOneWidget);
       expect(find.textContaining('kiran@example.com'), findsOneWidget);
 
+      await tester.ensureVisible(find.byKey(const Key('verify_resend_button')));
       await tester.tap(find.byKey(const Key('verify_resend_button')));
       await tester.pumpAndSettle();
 
@@ -185,6 +256,7 @@ void main() {
             authStateProvider.overrideWith((ref) => Stream.value(session)),
             placementQuestionsProvider.overrideWith((ref) async => const []),
             placementDraftProvider.overrideWith((ref) async => null),
+            isOnlineProvider.overrideWith((ref) => Stream<bool>.value(true)),
           ],
         );
         addTearDown(container.dispose);
@@ -244,7 +316,7 @@ void main() {
         AppRoutes.completeProfile,
       );
 
-      // Verified + profile saved, unplaced -> /placement-test
+      // Verified + profile saved, testCompleted == false -> /placement-test
       expect(
         await evalRoute(
           AuthSession(
@@ -255,6 +327,45 @@ void main() {
           ),
         ),
         AppRoutes.placementTest,
+      );
+
+      // Splash shown while auth state / Firestore profile load (no Login flash).
+      final loadingStreamController = StreamController<AuthSession?>();
+      addTearDown(loadingStreamController.close);
+      final loadingContainer = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(repo),
+          authStateProvider.overrideWith((ref) => loadingStreamController.stream),
+        ],
+      );
+      addTearDown(loadingContainer.dispose);
+      final loadingRouter = loadingContainer.read(appRouterProvider);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: loadingContainer,
+          child: MaterialApp.router(routerConfig: loadingRouter),
+        ),
+      );
+      await tester.pump();
+      expect(loadingRouter.routeInformationProvider.value.uri.path,
+          AppRoutes.splash);
+      expect(find.byKey(const Key('auth_splash_screen')), findsOneWidget);
+
+      // testCompleted == true routes directly to /home even if local isNewUser
+      // were true (new device / logout-login / restart governed by Firestore).
+      expect(
+        await evalRoute(
+          AuthSession(
+            user: baseUser.copyWith(
+              level: 'Intermediate',
+              hasCompletedPlacementTest: true,
+            ),
+            isNewUser: true,
+            isEmailVerified: true,
+            hasProfile: true,
+          ),
+        ),
+        AppRoutes.home,
       );
     });
 

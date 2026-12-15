@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/firebase/firebase_bootstrap.dart';
 import '../../../core/supabase/supabase_bootstrap.dart';
+import '../../../core/utils/server_clock.dart';
 import '../../test/domain/mcq_question.dart';
 import '../../test/domain/mcq_test_result.dart';
 import '../domain/daily_plan_generator.dart';
@@ -189,12 +190,27 @@ class HomeRepositoryImpl implements HomeRepository {
 
     if (SupabaseBootstrap.isInitialized) {
       final client = SupabaseBootstrap.client;
-      final List<dynamic> lessonRows;
+      final todayKey = ServerClock.formatIstDateKey(DateTime.now().toUtc());
+      List<dynamic> lessonRows;
       try {
         lessonRows = await client
             .from('lessons')
             .select()
             .order('order_index', ascending: true);
+        final hasTodayLessons = lessonRows.any(
+          (row) => (row['lesson_date']?.toString() ?? '') == todayKey,
+        );
+        if (!hasTodayLessons) {
+          try {
+            await client.rpc<dynamic>('generate_daily_speakup_content');
+            lessonRows = await client
+                .from('lessons')
+                .select()
+                .order('order_index', ascending: true);
+          } on PostgrestException catch (_) {
+            // SQL generator function not installed yet; return whatever exists.
+          }
+        }
       } on PostgrestException catch (e) {
         if (e.code == 'PGRST205') {
           return const <LessonUnit>[];

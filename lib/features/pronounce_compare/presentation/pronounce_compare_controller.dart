@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/errors/app_error_classifier.dart';
 import '../../auth/domain/auth_user.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../speaking/data/speech_services.dart';
@@ -401,13 +402,18 @@ class PronounceGameController extends StateNotifier<PronounceGameState> {
         phase: PronounceGamePhase.ready,
         challenge: challenge,
       );
-    } catch (_) {
+    } catch (e, st) {
+      final classified = await AppErrorClassifier.classifyWithConnectivity(
+        e,
+        context: 'PronounceGameController.startRound',
+        stackTrace: st,
+      );
       if (!mounted) return;
       state = PronounceGameState(
         words: const <PronounceWord>[],
         isLoadingWords: false,
         challenge: challenge,
-        errorMessage: 'Could not load pronunciation words. Check connection and retry.',
+        errorMessage: classified.userMessage,
       );
     }
   }

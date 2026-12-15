@@ -42,6 +42,11 @@ class _AiAssistantChatSheetState extends ConsumerState<AiAssistantChatSheet> {
   Future<void> _sendCurrentText() async {
     final text = _textController.text.trim();
     if (text.isEmpty) return;
+    final state = ref.read(aiChatControllerProvider);
+    if (!state.isPremium && state.limitReached) {
+      _showUpgradeDialog(context);
+      return;
+    }
     _textController.clear();
     await ref.read(aiChatControllerProvider.notifier).sendMessage(text);
     _scrollToBottom();
@@ -67,7 +72,7 @@ class _AiAssistantChatSheetState extends ConsumerState<AiAssistantChatSheet> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Upgrade to SpeakUp Plus'),
         content: const Text(
-          'Free accounts include 3 AI Assistant messages per day. Upgrade to SpeakUp Plus for unlimited speaking coaching and mock interviews.',
+          'Free accounts include 5 AI Assistant messages per day. Pay for SpeakUp Plus to unlock unlimited speaking coaching and mock interviews.',
         ),
         actions: [
           TextButton(
@@ -75,6 +80,7 @@ class _AiAssistantChatSheetState extends ConsumerState<AiAssistantChatSheet> {
             child: const Text('Not now'),
           ),
           FilledButton(
+            key: const Key('ai_dialog_pay_upgrade_button'),
             onPressed: () {
               Navigator.of(dialogContext).pop();
               Navigator.of(sheetContext).pop();
@@ -98,6 +104,14 @@ class _AiAssistantChatSheetState extends ConsumerState<AiAssistantChatSheet> {
       if ((prev?.messages.length ?? 0) != next.messages.length ||
           (prev?.isSending ?? false) != next.isSending) {
         _scrollToBottom();
+      }
+      if (!(prev?.limitReached ?? false) &&
+          next.limitReached &&
+          (next.errorMessage?.isNotEmpty ?? false) &&
+          mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _showUpgradeDialog(context);
+        });
       }
     });
     final controller = ref.read(aiChatControllerProvider.notifier);
@@ -281,7 +295,7 @@ class _AiAssistantChatSheetState extends ConsumerState<AiAssistantChatSheet> {
                             Expanded(
                               child: Text(
                                 state.errorMessage ??
-                                    'Daily free limit reached (3/3). Upgrade to SpeakUp Plus for unlimited messages.',
+                                    'Daily free limit reached (5/5). Pay for SpeakUp Plus for unlimited messages.',
                                 style: textTheme.bodySmall?.copyWith(
                                   color: AppColors.onErrorContainer,
                                   fontWeight: FontWeight.w500,

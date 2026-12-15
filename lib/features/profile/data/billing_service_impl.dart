@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
@@ -7,6 +9,11 @@ import '../../../core/supabase/supabase_bootstrap.dart';
 import '../domain/billing_models.dart';
 import 'razorpay_web_bridge_stub.dart'
     if (dart.library.js_interop) 'razorpay_web_bridge_web.dart';
+
+const String _razorpayLocalUrl = String.fromEnvironment(
+  'RAZORPAY_CHECKOUT_URL',
+  defaultValue: 'http://127.0.0.1:8787',
+);
 
 /// RevenueCat configuration supplied via `--dart-define` (never hardcoded).
 class RevenueCatConfig {
@@ -53,27 +60,92 @@ class RazorpayBillingService implements BillingService {
 
   @override
   Future<List<PremiumPlan>> fetchPlans() async {
-    final rows = await _client
-        .from('premium_plans')
-        .select()
-        .eq('is_active', true)
-        .order('order_index', ascending: true);
+    try {
+      var rows = await _client
+          .from('premium_plans')
+          .select()
+          .eq('is_active', true)
+          .order('order_index', ascending: true);
 
-    return rows
-        .map((row) => PremiumPlan.fromMap(row))
-        .toList(growable: false);
+      if (rows.isEmpty) {
+        try {
+          await _client.rpc<dynamic>('generate_daily_speakup_content');
+          rows = await _client
+              .from('premium_plans')
+              .select()
+              .eq('is_active', true)
+              .order('order_index', ascending: true);
+        } on PostgrestException catch (_) {}
+      }
+
+      return rows
+          .map((row) => PremiumPlan.fromMap(row))
+          .toList(growable: false);
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST205') {
+        return const <PremiumPlan>[];
+      }
+      rethrow;
+    }
   }
 
   @override
   Future<bool> hasActivePremium() async {
     final uid = _userId ?? _client.auth.currentUser?.id;
     if (uid == null || uid.isEmpty) return false;
-    final profile = await _client
-        .from('profiles')
-        .select('is_premium')
-        .eq('id', uid)
-        .maybeSingle();
-    return profile?['is_premium'] == true;
+    try {
+      final profile = await _client
+          .from('profiles')
+          .select('is_premium')
+          .eq('id', uid)
+          .maybeSingle();
+      if (profile?['is_premium'] == true) return true;
+    } on PostgrestException catch (_) {}
+
+    try {
+      final paidOrder = await _client
+          .from('payment_orders')
+          .select('id')
+          .eq('uid', uid)
+          .eq('status', 'paid')
+          .limit(1)
+          .maybeSingle();
+      return paidOrder != null;
+    } on PostgrestException catch (_) {
+      return false;
+    }
+  }
+
+  Future<FunctionResponse> _invokeCheckout(Map<String, dynamic> body) async {
+    final canUseLocalRelay = kIsWeb &&
+        (Uri.base.host == '127.0.0.1' || Uri.base.host == 'localhost') &&
+        _razorpayLocalUrl.isNotEmpty;
+
+    Future<FunctionResponse> invokeLocalRelay() {
+      final accessToken = _client.auth.currentSession?.accessToken ?? '';
+      final localClient = FunctionsClient(
+        _razorpayLocalUrl,
+        <String, String>{
+          if (accessToken.isNotEmpty) 'Authorization': 'Bearer $accessToken',
+        },
+      );
+      return localClient.invoke('razorpay-checkout', body: body);
+    }
+
+    try {
+      return await _client.functions.invoke('razorpay-checkout', body: body);
+    } on FunctionException catch (e) {
+      if (canUseLocalRelay &&
+          (e.status == 404 || e.status == 502 || e.status == 503)) {
+        return invokeLocalRelay();
+      }
+      rethrow;
+    } catch (_) {
+      if (canUseLocalRelay) {
+        return invokeLocalRelay();
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -87,13 +159,10 @@ class RazorpayBillingService implements BillingService {
     }
 
     try {
-      final createRes = await _client.functions.invoke(
-        'razorpay-checkout',
-        body: <String, dynamic>{
-          'action': 'create_order',
-          'planId': plan.id,
-        },
-      );
+      final createRes = await _invokeCheckout(<String, dynamic>{
+        'action': 'create_order',
+        'planId': plan.id,
+      });
 
       final orderData = createRes.data;
       if (orderData is! Map) {
@@ -121,15 +190,12 @@ class RazorpayBillingService implements BillingService {
         customerEmail: (order['customerEmail'] ?? '').toString(),
       );
 
-      final verifyRes = await _client.functions.invoke(
-        'razorpay-checkout',
-        body: <String, dynamic>{
-          'action': 'verify_payment',
-          'razorpayOrderId': checkoutResult.orderId,
-          'razorpayPaymentId': checkoutResult.paymentId,
-          'razorpaySignature': checkoutResult.signature,
-        },
-      );
+      final verifyRes = await _invokeCheckout(<String, dynamic>{
+        'action': 'verify_payment',
+        'razorpayOrderId': checkoutResult.orderId,
+        'razorpayPaymentId': checkoutResult.paymentId,
+        'razorpaySignature': checkoutResult.signature,
+      });
 
       final verifyData = verifyRes.data;
       if (verifyData is! Map) {
@@ -154,9 +220,24 @@ class RazorpayBillingService implements BillingService {
             'Payment verified! SpeakUp Plus is now active.',
       );
     } on FunctionException catch (e) {
-      final details = e.details;
-      final serverMessage = details is Map && details['error'] != null
-          ? details['error'].toString()
+      if (e.status == 404) {
+        return const BillingResult(
+          isPremium: false,
+          message: 'Payment service is not available right now. Please try again later.',
+        );
+      }
+      Map<String, dynamic>? detailsMap;
+      final rawDetails = e.details;
+      if (rawDetails is Map) {
+        detailsMap = Map<String, dynamic>.from(rawDetails);
+      } else if (rawDetails is String && rawDetails.trim().isNotEmpty) {
+        try {
+          final parsed = jsonDecode(rawDetails);
+          if (parsed is Map) detailsMap = Map<String, dynamic>.from(parsed);
+        } catch (_) {}
+      }
+      final serverMessage = detailsMap != null && detailsMap['error'] != null
+          ? detailsMap['error'].toString()
           : (e.reasonPhrase ?? 'Payment request failed.');
       return BillingResult(isPremium: false, message: serverMessage);
     } on StateError catch (e) {

@@ -1,0 +1,9 @@
+{
+  "name": "speakup-tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Admin CLI scripts for SpeakUp content imports.",
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

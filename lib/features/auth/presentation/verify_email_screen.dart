@@ -7,12 +7,48 @@ import 'auth_controller.dart';
 import 'widgets/speakup_brand_header.dart';
 
 /// Email verification gate shown after signup (or unverified sign-in) until
-/// the user's email address is confirmed.
-class VerifyEmailScreen extends ConsumerWidget {
+/// the user confirms their email address via confirmation link.
+class VerifyEmailScreen extends ConsumerStatefulWidget {
   const VerifyEmailScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
+}
+
+class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final authUi = ref.read(authControllerProvider);
+      if (authUi.isLoading) return;
+      final session = ref.read(authStateProvider).valueOrNull;
+      final email = (authUi.pendingVerificationEmail ??
+              session?.user.emailOrPhone ??
+              '')
+          .trim();
+      if (email.isNotEmpty) {
+        ref
+            .read(authControllerProvider.notifier)
+            .checkEmailVerified(email: email, silent: true);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final authUi = ref.watch(authControllerProvider);
     final session = ref.watch(authStateProvider).valueOrNull;
     final email = (authUi.pendingVerificationEmail ??
@@ -79,8 +115,8 @@ class VerifyEmailScreen extends ConsumerWidget {
                         const SizedBox(height: 8),
                         Text(
                           email.isNotEmpty
-                              ? 'We sent a confirmation link to $email. Click the link in your inbox, then tap below to continue to your placement test.'
-                              : 'Please click the confirmation link in your email inbox, then tap below to continue.',
+                              ? 'We sent a confirmation link to $email. Click the link in your inbox, then return here or tap below to continue.'
+                              : 'Please click the confirmation link in your email inbox, then return here or tap below to continue.',
                           textAlign: TextAlign.center,
                           style: textTheme.bodyMedium?.copyWith(
                             color: AppColors.textSecondary,
@@ -100,7 +136,7 @@ class VerifyEmailScreen extends ConsumerWidget {
                             isError: false,
                           ),
                         ],
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 20),
                         FilledButton(
                           key: const Key('verify_check_button'),
                           onPressed: authUi.isLoading

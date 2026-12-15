@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../core/errors/app_error_classifier.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../domain/progress_models.dart';
 import 'progress_controller.dart';
@@ -79,28 +80,33 @@ class ProgressScreen extends ConsumerWidget {
         loading: () => const Center(
           child: CircularProgressIndicator(color: AppColors.accentTeal),
         ),
-        error: (_, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.error_outline_rounded,
-                  size: 40,
-                  color: AppColors.error,
-                ),
-                const SizedBox(height: 12),
-                const Text('Unable to load your progress report.'),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: controller.load,
-                  child: const Text('Retry'),
-                ),
-              ],
+        error: (err, _) {
+          final message = err is ClassifiedError
+              ? err.userMessage
+              : AppErrorClassifier.genericRetryMessage;
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    size: 40,
+                    color: AppColors.error,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(message, textAlign: TextAlign.center),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: controller.load,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
         data: (report) => RefreshIndicator(
           color: AppColors.accentTeal,
           onRefresh: controller.load,

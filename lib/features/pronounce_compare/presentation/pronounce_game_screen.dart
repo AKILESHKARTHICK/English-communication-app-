@@ -143,7 +143,7 @@ class _PronounceGameScreenState extends ConsumerState<PronounceGameScreen> {
                 const SizedBox(height: 12),
                 Text(
                   gameState.errorMessage ??
-                      'No pronunciation words are published yet. Import words via /tools to start playing.',
+                      'Pronunciation words are being updated. Please check back soon.',
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),

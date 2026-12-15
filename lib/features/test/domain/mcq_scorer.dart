@@ -38,6 +38,8 @@ abstract final class McqScorer {
     Set<int> timedOutIndices = const <int>{},
     required String title,
     required bool isPlacementTest,
+    String? testId,
+    String? testType,
     DateTime? completedAt,
   }) {
     var totalEarned = 0;
@@ -79,7 +81,7 @@ abstract final class McqScorer {
 
     final sectionScores = <SectionScore>[
       for (final section in McqSection.values)
-        if ((sectionCount[section] ?? 0) > 0)
+        if (isPlacementTest || (sectionCount[section] ?? 0) > 0)
           SectionScore(
             section: section,
             earnedMarks: sectionEarned[section] ?? 0,
@@ -97,9 +99,10 @@ abstract final class McqScorer {
     final timestamp = completedAt ?? DateTime.now();
 
     return McqTestResult(
-      testId: 'test_${timestamp.microsecondsSinceEpoch}',
+      testId: testId ?? 'test_${timestamp.microsecondsSinceEpoch}',
       title: title,
       isPlacementTest: isPlacementTest,
+      testType: testType ?? (isPlacementTest ? 'placement' : 'quiz'),
       totalEarnedMarks: totalEarned,
       totalPossibleMarks: totalPossible,
       level: level,

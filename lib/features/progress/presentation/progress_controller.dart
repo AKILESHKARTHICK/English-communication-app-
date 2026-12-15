@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/errors/app_error_classifier.dart';
+import '../../../core/network/connectivity_service.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../speaking/data/speech_services.dart';
 import '../../speaking/presentation/speaking_controller.dart';
@@ -64,6 +66,7 @@ class ProgressController extends StateNotifier<ProgressUiState> {
   PdfReportService get _pdfService => _ref.read(pdfReportServiceProvider);
 
   Future<void> load() async {
+    final networkStatus = _ref.read(networkStatusServiceProvider);
     state = state.copyWith(report: const AsyncValue.loading());
     try {
       final user = _ref.read(authStateProvider).valueOrNull?.user;
@@ -76,8 +79,14 @@ class ProgressController extends StateNotifier<ProgressUiState> {
       if (!mounted) return;
       state = state.copyWith(report: AsyncValue.data(data));
     } catch (e, st) {
+      final classified = await AppErrorClassifier.classifyWithConnectivity(
+        e,
+        networkStatus: networkStatus,
+        context: 'ProgressController.load',
+        stackTrace: st,
+      );
       if (!mounted) return;
-      state = state.copyWith(report: AsyncValue.error(e, st));
+      state = state.copyWith(report: AsyncValue.error(classified, st));
     }
   }
 

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/auth/domain/auth_user.dart';
 import '../../features/auth/presentation/auth_controller.dart';
+import '../../features/auth/presentation/auth_splash_screen.dart';
 import '../../features/auth/presentation/complete_profile_screen.dart';
 import '../../features/auth/presentation/login_register_screen.dart';
 import '../../features/auth/presentation/verify_email_screen.dart';
@@ -54,13 +55,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
-    initialLocation: AppRoutes.login,
+    initialLocation: AppRoutes.splash,
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
       final authAsync = ref.read(authStateProvider);
       final authUi = ref.read(authControllerProvider);
-      final session = authAsync.valueOrNull;
       final location = state.matchedLocation;
+
+      // Wait on splash while auth state and Firestore `users/{uid}` load.
+      if (authAsync.isLoading && !authAsync.hasValue) {
+        return location == AppRoutes.splash ? null : AppRoutes.splash;
+      }
+
+      final session = authAsync.valueOrNull;
 
       if (session == null) {
         if (authUi.hasPendingEmailVerification) {
@@ -81,16 +88,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             : AppRoutes.completeProfile;
       }
 
-      final needsPlacement =
-          session.isNewUser || !session.user.hasCompletedPlacementTest;
-
-      if (needsPlacement) {
+      // Routing after login/register/launch is decided strictly by
+      // Firestore `users/{uid}.testCompleted`, never by a local flag.
+      if (!session.user.hasCompletedPlacementTest) {
         return location == AppRoutes.placementTest
             ? null
             : AppRoutes.placementTest;
       }
 
-      if (location == AppRoutes.login ||
+      if (location == AppRoutes.splash ||
+          location == AppRoutes.login ||
           location == AppRoutes.verifyEmail ||
           location == AppRoutes.completeProfile ||
           location == AppRoutes.placementTest) {
@@ -100,6 +107,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(
+        path: AppRoutes.splash,
+        name: 'splash',
+        builder: (context, state) => const AuthSplashScreen(),
+      ),
       GoRoute(
         path: AppRoutes.login,
         name: 'login',
@@ -129,6 +141,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             questions: args?.questions ?? const [],
             title: args?.title ?? 'Quick Quiz',
             isPlacementTest: args?.isPlacementTest ?? false,
+            testId: args?.testId,
+            testType: args?.testType,
             passThresholdPercent: args?.passThresholdPercent,
             onTestCompleted: args?.onTestCompleted,
           );

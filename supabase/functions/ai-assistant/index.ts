@@ -7,8 +7,17 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const FREE_DAILY_LIMIT = 3;
-const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
+const FREE_DAILY_LIMIT = 5;
+const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
+const GEMINI_FALLBACK_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-2.0-flash",
+];
+const ANTHROPIC_MODEL =
+  Deno.env.get("ANTHROPIC_MODEL") || "claude-3-5-haiku-latest";
+const OPENAI_MODEL = Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -91,15 +100,17 @@ Deno.serve(async (req) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const geminiKey = Deno.env.get("GEMINI_API_KEY") ?? "";
+  const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
+  const openaiKey = Deno.env.get("OPENAI_API_KEY") ?? "";
 
   if (!supabaseUrl || !serviceKey) {
     return jsonResponse({ error: "Supabase server configuration missing." }, 500);
   }
-  if (!geminiKey) {
+  if (!geminiKey && !anthropicKey && !openaiKey) {
     return jsonResponse(
       {
         error:
-          "GEMINI_API_KEY is not configured in Supabase Edge Function secrets.",
+          "AI Assistant is missing an LLM API key secret (set GEMINI_API_KEY, ANTHROPIC_API_KEY, or OPENAI_API_KEY in Supabase secrets).",
         code: "missing-api-key",
       },
       503,
@@ -145,7 +156,25 @@ Deno.serve(async (req) => {
     .eq("id", uid)
     .maybeSingle();
 
-  const isPremium = Boolean(profile?.is_premium);
+  let hasPaidOrder = false;
+  if (!profile?.is_premium) {
+    const { data: paidOrder } = await admin
+      .from("payment_orders")
+      .select("id")
+      .eq("uid", uid)
+      .eq("status", "paid")
+      .limit(1)
+      .maybeSingle();
+    hasPaidOrder = Boolean(paidOrder);
+    if (hasPaidOrder) {
+      await admin
+        .from("profiles")
+        .update({ is_premium: true, updated_at: new Date().toISOString() })
+        .eq("id", uid);
+    }
+  }
+
+  const isPremium = Boolean(profile?.is_premium) || hasPaidOrder;
   const userLevel =
     requestedLevel ||
     (typeof profile?.level === "string" && profile.level !== "Unplaced"
@@ -169,7 +198,7 @@ Deno.serve(async (req) => {
       return jsonResponse(
         {
           error:
-            "Daily limit reached: you have used all 3 free AI messages today. Upgrade to SpeakUp Plus for unlimited messages.",
+            "Daily limit reached: you have used all 5 free AI messages today. Pay for SpeakUp Plus for unlimited messages.",
           code: "limit-reached",
         },
         429,
@@ -186,7 +215,7 @@ Deno.serve(async (req) => {
     });
   }
 
-  const contents = [];
+  const chatMessages = [];
   for (const item of rawHistory) {
     if (
       item &&
@@ -194,23 +223,33 @@ Deno.serve(async (req) => {
       typeof item.content === "string" &&
       item.content.trim()
     ) {
-      contents.push({
-        role: item.role === "assistant" ? "model" : "user",
-        parts: [{ text: item.content.trim().slice(0, 1000) }],
+      chatMessages.push({
+        role: item.role,
+        content: item.content.trim().slice(0, 1000),
       });
     }
   }
-  contents.push({ role: "user", parts: [{ text: message }] });
+  chatMessages.push({ role: "user", content: message });
 
-  try {
-    const geminiUrl =
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+  const systemPrompt = buildSystemInstruction(userLevel, mode);
 
-    async function callOnce() {
+  async function invokeGemini() {
+    const modelsToTry = Array.from(
+      new Set([GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS]),
+    );
+    const contents = chatMessages.map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }],
+    }));
+
+    let lastErr: Error | null = null;
+    for (const modelName of modelsToTry) {
+      const geminiUrl =
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 20000);
       try {
-        return await fetch(geminiUrl, {
+        const res = await fetch(geminiUrl, {
           method: "POST",
           signal: controller.signal,
           headers: {
@@ -218,9 +257,7 @@ Deno.serve(async (req) => {
             "x-goog-api-key": geminiKey,
           },
           body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: buildSystemInstruction(userLevel, mode) }],
-            },
+            systemInstruction: { parts: [{ text: systemPrompt }] },
             contents,
             generationConfig: {
               temperature: 0.4,
@@ -229,32 +266,133 @@ Deno.serve(async (req) => {
             },
           }),
         });
+        if (res.ok) {
+          const data = await res.json();
+          return (
+            data?.candidates?.[0]?.content?.parts
+              ?.map((p: { text?: string }) => p.text ?? "")
+              .join("") ?? ""
+          );
+        }
+        const errBody = await res.text();
+        if (res.status === 429) {
+          throw new Error("UPSTREAM_RATE_LIMIT");
+        }
+        if (res.status === 401 || res.status === 403) {
+          throw new Error(`UPSTREAM_AUTH_ERROR: ${errBody}`);
+        }
+        lastErr = new Error(`Gemini API ${res.status} (${modelName}): ${errBody}`);
+        if (res.status === 404) {
+          continue;
+        }
+        throw lastErr;
       } finally {
         clearTimeout(timer);
       }
     }
+    throw lastErr ?? new Error("Gemini API failed for all models.");
+  }
 
-    let geminiRes = await callOnce();
-    if (!geminiRes.ok && geminiRes.status >= 500) {
-      geminiRes = await callOnce();
-    }
-
-    if (!geminiRes.ok) {
-      const errBody = await geminiRes.text();
-      if (geminiRes.status === 429) {
-        throw new Error("RATE_LIMIT: upstream rate limit exceeded.");
+  async function invokeAnthropic() {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": anthropicKey,
+          "anthropic-version": "2023-06-01",
+        },
+        body: JSON.stringify({
+          model: ANTHROPIC_MODEL,
+          max_tokens: 512,
+          temperature: 0.4,
+          system: systemPrompt,
+          messages: chatMessages,
+        }),
+      });
+      if (!res.ok) {
+        const errBody = await res.text();
+        if (res.status === 429) {
+          throw new Error("UPSTREAM_RATE_LIMIT");
+        }
+        if (res.status === 401 || res.status === 403) {
+          throw new Error(`UPSTREAM_AUTH_ERROR: ${errBody}`);
+        }
+        throw new Error(`Anthropic API ${res.status}: ${errBody}`);
       }
-      throw new Error(`Gemini API ${geminiRes.status}: ${errBody}`);
+      const data = await res.json();
+      return (
+        data?.content
+          ?.map((p: { text?: string }) => p.text ?? "")
+          .join("") ?? ""
+      );
+    } finally {
+      clearTimeout(timer);
     }
+  }
 
-    const data = await geminiRes.json();
-    const rawReply =
-      data?.candidates?.[0]?.content?.parts
-        ?.map((p: { text?: string }) => p.text ?? "")
-        .join("") ?? "";
+  async function invokeOpenAi() {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${openaiKey}`,
+        },
+        body: JSON.stringify({
+          model: OPENAI_MODEL,
+          temperature: 0.4,
+          max_tokens: 512,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: systemPrompt },
+            ...chatMessages,
+          ],
+        }),
+      });
+      if (!res.ok) {
+        const errBody = await res.text();
+        if (res.status === 429) {
+          throw new Error("UPSTREAM_RATE_LIMIT");
+        }
+        if (res.status === 401 || res.status === 403) {
+          throw new Error(`UPSTREAM_AUTH_ERROR: ${errBody}`);
+        }
+        throw new Error(`OpenAI API ${res.status}: ${errBody}`);
+      }
+      const data = await res.json();
+      return data?.choices?.[0]?.message?.content ?? "";
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  try {
+    const providerCall = geminiKey
+      ? invokeGemini
+      : anthropicKey
+        ? invokeAnthropic
+        : invokeOpenAi;
+
+    let rawReply = "";
+    try {
+      rawReply = await providerCall();
+    } catch (firstErr) {
+      const msg = firstErr instanceof Error ? firstErr.message : String(firstErr);
+      if (msg.startsWith("UPSTREAM_RATE_LIMIT") || msg.startsWith("UPSTREAM_AUTH_ERROR")) {
+        throw firstErr;
+      }
+      rawReply = await providerCall();
+    }
 
     if (!rawReply.trim()) {
-      throw new Error("Empty response from Gemini.");
+      throw new Error("Empty response from AI provider.");
     }
 
     const structured = parseGeminiJson(rawReply);
@@ -272,10 +410,31 @@ Deno.serve(async (req) => {
         updated_at: new Date().toISOString(),
       });
     }
+    const errMsg = err instanceof Error ? err.message : String(err);
+    if (errMsg.startsWith("UPSTREAM_RATE_LIMIT")) {
+      return jsonResponse(
+        {
+          error: "The assistant is busy, try again.",
+          code: "upstream-rate-limit",
+        },
+        429,
+      );
+    }
+    if (errMsg.startsWith("UPSTREAM_AUTH_ERROR")) {
+      return jsonResponse(
+        {
+          error: "AI provider API key was rejected by upstream service.",
+          code: "upstream-auth-error",
+          details: errMsg,
+        },
+        503,
+      );
+    }
     return jsonResponse(
       {
         error: "AI Assistant could not generate a response right now. Please try again.",
-        details: err instanceof Error ? err.message : String(err),
+        code: "ai-upstream-error",
+        details: errMsg,
       },
       502,
     );

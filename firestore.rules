@@ -18,6 +18,10 @@ service cloud.firestore {
         // Server Cloud Function `aiAssistant` enforces daily free quota.
         allow write: if false;
       }
+
+      match /challengeCompletions/{dateKey} {
+        allow read, write: if isOwner(userId);
+      }
     }
 
     // Pronounce and Compare leaderboard:
@@ -33,7 +37,9 @@ service cloud.firestore {
     // Audited Pronounce and Compare round logs (server-written only; owner
     // may delete upon account deletion).
     match /pronounceRounds/{roundId} {
-      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isSignedIn() &&
+        (resource == null || resource.data.uid == request.auth.uid);
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
       allow create, update: if false;
     }
 
@@ -54,13 +60,17 @@ service cloud.firestore {
 
     // User-owned learning data: users can only change their own records.
     match /tests/{testId} {
-      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isSignedIn() &&
+        (resource == null || resource.data.uid == request.auth.uid);
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
       allow create, update: if isSignedIn()
         && request.resource.data.uid == request.auth.uid;
     }
 
     match /dailyPlans/{planId} {
-      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isSignedIn() &&
+        (resource == null || resource.data.uid == request.auth.uid);
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
       allow create, update: if isSignedIn()
         && request.resource.data.uid == request.auth.uid;
     }
@@ -73,6 +83,11 @@ service cloud.firestore {
       }
     }
 
+    match /questions/{questionId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
     match /lessons/{lessonId} {
       allow read: if isSignedIn();
       allow write: if false;
@@ -83,13 +98,30 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /speakingTopics/{topicId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /pronounceWords/{wordId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /premiumPlans/{planId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
     match /aiChats/{userId}/messages/{messageId} {
       allow read, create, delete: if isOwner(userId);
       allow update: if false;
     }
 
     match /speechAttempts/{attemptId} {
-      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isSignedIn() &&
+        (resource == null || resource.data.uid == request.auth.uid);
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
       allow create, update: if isSignedIn()
         && request.resource.data.uid == request.auth.uid;
     }
